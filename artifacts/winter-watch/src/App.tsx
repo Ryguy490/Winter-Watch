@@ -854,7 +854,7 @@ export default function App() {
             )}
 
             {/* Selected-day hourly chart, with a totals-only fallback */}
-            {(
+            {selectedDay && selectedDay.points.length >= 2 ? (
               <div className="mt-1 mx-auto w-full max-w-4xl">
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xs text-muted-foreground">Hour-by-hour</p>
@@ -899,6 +899,8 @@ export default function App() {
                   </p>
                 </div>
               </div>
+            ) : (
+              <PrecipitationTotals day={selectedDay} />
             )}
           </div>
         ) : null}
@@ -946,7 +948,7 @@ function PrecipitationTotals({ day }: { day: DayForecast | null }) {
       <p className="mb-2 text-xs font-medium text-muted-foreground">
         Hourly graph unavailable · daily totals
       </p>
-      {day ? (
+      {day && day.points.length > 0 ? (
         <div className="grid grid-cols-2 gap-x-4 gap-y-2">
           {categories.map(({ type, label }) => (
             <div key={type} className="flex items-center justify-between gap-2">
