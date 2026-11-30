@@ -347,7 +347,7 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
       <defs>
         <pattern id="no-graph-hatch" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="10" stroke="#9ca3af" strokeWidth="2" opacity="0.42" />
+          <line vectorEffect="non-scaling-stroke" x1="0" y1="0" x2="0" y2="10" stroke="#9ca3af" strokeWidth="2" opacity="0.42" />
         </pattern>
       </defs>
 
@@ -359,14 +359,14 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
 
       {/* Horizontal grid lines */}
       {tempTicks.map((t) => (
-        <line key={t} x1={LP} y1={tempY(t, tempMin, tempMax)} x2={LP + CW} y2={tempY(t, tempMin, tempMax)}
+        <line vectorEffect="non-scaling-stroke" key={t} x1={LP} y1={tempY(t, tempMin, tempMax)} x2={LP + CW} y2={tempY(t, tempMin, tempMax)}
           stroke="#1e3a5f" strokeWidth="0.75" strokeDasharray="4,4" />
       ))}
 
       {/* "Now" divider */}
       {nowX > 0 && (
         <>
-          <line x1={nowX} y1={TP - 4} x2={nowX} y2={TP + CH + 4}
+          <line vectorEffect="non-scaling-stroke" x1={nowX} y1={TP - 4} x2={nowX} y2={TP + CH + 4}
             stroke="#cbd5e1" strokeWidth="0.8" strokeDasharray="3,3" opacity="0.35" />
           <text x={nowX + 3} y={TP + 8} fontSize="6.5" fill="#94a3b8" opacity="0.9">Now</text>
         </>
@@ -382,13 +382,13 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
         const baseline = TP + CH;
         const areaPath = `${segPath} L ${f(precipPts[i + 1].x)} ${f(baseline)} L ${f(precipPts[i].x)} ${f(baseline)} Z`;
         if (p.precip <= 0 && next.precip <= 0) {
-          return <path key={`pr-dry-${i}`} d={segPath} fill="none"
+          return <path vectorEffect="non-scaling-stroke" key={`pr-dry-${i}`} d={segPath} fill="none"
             stroke={noPrecipitationColor} strokeWidth="2.4" strokeLinecap="round" />;
         }
         return (
           <g key={`pr-${i}`}>
             <path d={areaPath} fill={PRECIP_COLORS[segmentType]} opacity="0.16" />
-            <path d={segPath} fill="none"
+            <path vectorEffect="non-scaling-stroke" d={segPath} fill="none"
               stroke={PRECIP_COLORS[segmentType]}
               strokeWidth="2.4" strokeLinecap="round" />
           </g>
@@ -419,13 +419,13 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
 
       {/* Temperature — dark halo plus per-segment cool-to-warm colors.
           The halo keeps this line distinct where it crosses precipitation. */}
-      {mode === "precipitation" && hasGraphData && <path d={smoothPath(tempPts)}
+      {mode === "precipitation" && hasGraphData && <path vectorEffect="non-scaling-stroke" d={smoothPath(tempPts)}
         fill="none" stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" opacity="0.95" />}
       {mode === "precipitation" && hasGraphData && points.map((point, i) => {
         if (i === n - 1) return null;
         const { cp1, cp2 } = catmullControlPoints(tempPts, i);
         const segmentPath = `M ${f(tempPts[i].x)} ${f(tempPts[i].y)} C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(tempPts[i + 1].x)} ${f(tempPts[i + 1].y)}`;
-        return <path key={`temp-${i}`} d={segmentPath} fill="none"
+        return <path vectorEffect="non-scaling-stroke" key={`temp-${i}`} d={segmentPath} fill="none"
           stroke={temperatureColor((point.temp + points[i + 1].temp) / 2)}
           strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round" />;
       })}
@@ -460,10 +460,10 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
       )}
 
       {/* Axes */}
-      <line x1={LP} y1={TP} x2={LP} y2={TP + CH} stroke="#1e3a5f" strokeWidth="1" />
-      <line x1={LP + CW} y1={TP} x2={LP + CW} y2={TP + CH} stroke="#1e3a5f" strokeWidth="1" />
+      <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP} x2={LP} y2={TP + CH} stroke="#1e3a5f" strokeWidth="1" />
+      <line vectorEffect="non-scaling-stroke" x1={LP + CW} y1={TP} x2={LP + CW} y2={TP + CH} stroke="#1e3a5f" strokeWidth="1" />
       {/* Navy bottom edge completes the chart outline; dry hours use the separate grey line above it. */}
-      <line x1={LP} y1={TP + CH} x2={LP + CW} y2={TP + CH} stroke="#1e3a5f" strokeWidth="1" />
+      <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP + CH} x2={LP + CW} y2={TP + CH} stroke="#1e3a5f" strokeWidth="1" />
     </svg>
   );
 }
@@ -982,8 +982,8 @@ function AlertIcon() {
       fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
       className="text-destructive">
       <circle cx="12" cy="12" r="10" />
-      <line x1="12" x2="12" y1="8" y2="12" />
-      <line x1="12" x2="12.01" y1="16" y2="16" />
+      <line vectorEffect="non-scaling-stroke" x1="12" x2="12" y1="8" y2="12" />
+      <line vectorEffect="non-scaling-stroke" x1="12" x2="12.01" y1="16" y2="16" />
     </svg>
   );
 }
