@@ -833,7 +833,7 @@ export default function App() {
 
             <div className="flex items-baseline justify-between">
               <span className="text-muted-foreground text-sm font-medium">
-                {isTodaySelected ? "Total expected" : "Total"}
+                {isYesterdaySelected ? "Total" : "Total expected"}
               </span>
               <span className="text-3xl font-bold text-primary tabular-nums">
                 {metrics.total === 0
