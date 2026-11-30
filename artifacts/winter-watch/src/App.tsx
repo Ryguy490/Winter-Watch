@@ -838,7 +838,7 @@ export default function App() {
               <span className="text-3xl font-bold text-primary tabular-nums">
                 {metrics.total === 0
                   ? "0"
-                  : isYesterdaySelected || metrics.totalLow === metrics.totalHigh
+                  : isYesterdaySelected || (isTodaySelected && metrics.stillToCome === 0) || metrics.totalLow === metrics.totalHigh
                     ? metrics.total.toFixed(1)
                     : `${metrics.totalLow}–${metrics.totalHigh}`}
                 <span className="text-base font-normal text-muted-foreground ml-1">in</span>
