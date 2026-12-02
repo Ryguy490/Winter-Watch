@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 
 const DEFAULT_LOCATION: LocationChoice = {
-  name: "Camp Kanata",
+  name: "Wake Forest",
   region: "Wake Forest, NC",
   latitude: 35.9771,
   longitude: -78.5097,
