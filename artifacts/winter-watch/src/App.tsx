@@ -403,8 +403,12 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
         if (!intensity) return null;
         const barHeight = CH * (intensity.level / 4);
         const barWidth = Math.max(3, Math.min(8, CW / n * 0.58));
+        const barCenterX = Math.max(
+          LP + barWidth / 2,
+          Math.min(LP + CW - barWidth / 2, ptX(i, n))
+        );
         return <rect key={`intensity-${i}`}
-          x={ptX(i, n) - barWidth / 2} y={TP + CH - barHeight}
+          x={barCenterX - barWidth / 2} y={TP + CH - barHeight}
           width={barWidth} height={barHeight} rx="1.2"
           fill={PRECIP_COLORS[point.type]} opacity="0.95" />;
         })}
@@ -686,7 +690,8 @@ export default function App() {
               alt=""
               width={40}
               height={40}
-              className="object-contain rounded-lg"
+              className="object-contain"
+              style={{ borderRadius: "10px", clipPath: "inset(0 round 10px)" }}
               aria-hidden="true"
             />
             <h1 className="text-2xl font-bold tracking-tight text-white">Winter Watch</h1>
