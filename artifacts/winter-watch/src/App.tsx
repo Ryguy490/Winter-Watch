@@ -350,7 +350,7 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
           <rect x={LP} y={TP} width={CW} height={CH} />
         </clipPath>
         <pattern id="no-graph-hatch" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
-          <line vectorEffect="non-scaling-stroke" x1="0" y1="0" x2="0" y2="10" stroke="#cbd5e1" strokeWidth="2" opacity="0.28" />
+          <line vectorEffect="non-scaling-stroke" x1="0" y1="0" x2="0" y2="10" stroke="#9ca3af" strokeWidth="2" opacity="0.42" />
         </pattern>
       </defs>
 
@@ -370,7 +370,7 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
       {nowX > 0 && (
         <>
           <line vectorEffect="non-scaling-stroke" x1={nowX} y1={TP - 4} x2={nowX} y2={TP + CH + 4}
-            stroke="#e2e8f0" strokeWidth="0.8" strokeDasharray="3,3" opacity="0.28" />
+            stroke="#cbd5e1" strokeWidth="0.8" strokeDasharray="3,3" opacity="0.35" />
           <text x={nowX + 3} y={TP + 8} fontSize="6.5" fill="#94a3b8" opacity="0.9">Now</text>
         </>
       )}
@@ -386,10 +386,10 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
         const areaPath = `${segPath} L ${f(precipPts[i + 1].x)} ${f(baseline)} L ${f(precipPts[i].x)} ${f(baseline)} Z`;
         if (p.precip <= 0 && next.precip <= 0) {
           return <path vectorEffect="non-scaling-stroke" key={`pr-dry-${i}`} d={segPath} fill="none"
-            stroke={noPrecipitationColor} strokeWidth="2.4" strokeLinecap="round" />;
+            stroke={noPrecipitationColor} strokeWidth="2.4" strokeLinecap="round" clipPath="url(#chart-plot-clip)" />;
         }
         return (
-          <g key={`pr-${i}`}>
+          <g key={`pr-${i}`} clipPath="url(#chart-plot-clip)">
             <path d={areaPath} fill={PRECIP_COLORS[segmentType]} opacity="0.16" />
             <path vectorEffect="non-scaling-stroke" d={segPath} fill="none"
               stroke={PRECIP_COLORS[segmentType]}
@@ -471,10 +471,11 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
       )}
 
       {/* Axes */}
-      <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP} x2={LP} y2={TP + CH} stroke="#1e3a5f" strokeWidth="1" />
-      <line vectorEffect="non-scaling-stroke" x1={LP + CW} y1={TP} x2={LP + CW} y2={TP + CH} stroke="#1e3a5f" strokeWidth="1" />
+      <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP} x2={LP} y2={TP + CH} stroke="#94a3b8" strokeWidth="1" />
+      <line vectorEffect="non-scaling-stroke" x1={LP + CW} y1={TP} x2={LP + CW} y2={TP + CH} stroke="#94a3b8" strokeWidth="1" />
       {/* Navy bottom edge completes the chart outline; dry hours use the separate grey line above it. */}
-      <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP + CH} x2={LP + CW} y2={TP + CH} stroke="#1e3a5f" strokeWidth="1" />
+      <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP + CH} x2={LP + CW} y2={TP + CH} stroke="#94a3b8" strokeWidth="1" />
+      <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP} x2={LP + CW} y2={TP} stroke="#94a3b8" strokeWidth="1" />
     </svg>
   );
 }
@@ -685,7 +686,7 @@ export default function App() {
       {/* Header */}
       <div className="w-full mb-7 text-center">
         <div className="inline-flex flex-col items-center gap-1 rounded-2xl px-6 py-4"
-          style={{ background: "rgba(8,18,38,0.72)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.10)" }}>
+          style={{ background: "rgba(8,18,38,0.72)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.22)" }}>
           <div className="flex items-center gap-2.5 mb-0.5">
             <img
               src="/winter-watch-logo-transparent.png"
@@ -706,7 +707,7 @@ export default function App() {
       </div>
 
       {/* Location search and favorites */}
-      <div className="w-full rounded-2xl border border-white/10 p-4 mb-5"
+      <div className="w-full rounded-2xl border border-white/22 p-4 mb-5"
         style={{ background: "rgba(10,22,44,0.88)" }}>
         <div>
           <input
@@ -716,7 +717,7 @@ export default function App() {
             placeholder="Search any U.S. city or ZIP code"
             aria-label="Search U.S. locations"
             aria-busy={searching}
-            className="w-full min-w-0 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-sm text-white placeholder:text-slate-400 outline-none focus:border-blue-300"
+            className="w-full min-w-0 rounded-lg border border-white/27 bg-white/[0.06] px-3 py-2 text-sm text-white placeholder:text-slate-400 outline-none focus:border-blue-300"
           />
           {searching && <p className="mt-1.5 text-[10px] text-slate-400">Searching…</p>}
         </div>
@@ -743,7 +744,7 @@ export default function App() {
         {favorites.length > 0 ? (
           <div className="mt-2 flex flex-wrap gap-2">
             {favorites.map((favorite, index) => (
-              <div key={`${favorite.latitude}-${favorite.longitude}-${index}`} className="flex items-center rounded-lg border border-white/10 bg-white/[0.05]">
+              <div key={`${favorite.latitude}-${favorite.longitude}-${index}`} className="flex items-center rounded-lg border border-white/22 bg-white/[0.05]">
                 <button type="button" onClick={() => chooseLocation(favorite)}
                   className="px-2.5 py-1.5 text-xs text-slate-100 hover:text-white">
                   ★ {favorite.name}, {favorite.region}
@@ -797,7 +798,7 @@ export default function App() {
                         className={`min-w-0 rounded-lg border px-1 py-2 text-[10px] font-semibold leading-tight transition-colors ${
                           selected
                             ? "border-blue-300/70 bg-blue-400/25 text-white"
-                            : "border-white/10 bg-white/[0.04] text-muted-foreground hover:text-white"
+                            : "border-white/22 bg-white/[0.04] text-muted-foreground hover:text-white"
                         }`}
                       >
                         {label}
@@ -823,7 +824,7 @@ export default function App() {
                         className={`rounded-lg border px-1 py-2 text-[10px] font-semibold transition-colors ${
                           selected
                             ? "border-blue-300/70 bg-blue-400/25 text-white"
-                            : "border-white/10 bg-white/[0.04] text-muted-foreground hover:text-white"
+                            : "border-white/22 bg-white/[0.04] text-muted-foreground hover:text-white"
                         }`}
                       >
                         {label}
@@ -870,7 +871,7 @@ export default function App() {
               <div className="mt-1 mx-auto w-full max-w-4xl">
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xs text-muted-foreground">Hour-by-hour</p>
-                  <div className="inline-flex rounded-lg border border-white/10 bg-white/[0.04] p-0.5" role="group" aria-label="Graph display">
+                  <div className="inline-flex rounded-lg border border-white/22 bg-white/[0.04] p-0.5" role="group" aria-label="Graph display">
                     {(["precipitation", "intensity"] as const).map((mode) => (
                       <button key={mode} type="button" aria-pressed={chartMode === mode}
                         onClick={() => setChartMode(mode)}
@@ -956,7 +957,7 @@ function PrecipitationTotals({ day }: { day: DayForecast | null }) {
   ] as const;
 
   return (
-    <div className="mt-1 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+    <div className="mt-1 rounded-xl border border-white/22 bg-white/[0.03] p-3">
       <p className="mb-2 text-xs font-medium text-muted-foreground">
         Hourly graph unavailable · daily totals
       </p>
