@@ -325,12 +325,12 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
   const noPrecipitationColor = "#a1a1aa";
   // Hourly precipitation amount (inches) determines the intensity tier.
   // The tiers are fixed so different selected days remain comparable.
-  const intensityFor = (amount: number): { level: number; label: string } | null => {
+  const intensityFor = (amount: number): { label: string } | null => {
     if (amount <= 0) return null;
-    if (amount > 0.3) return { level: 4, label: "Extreme" };
-    if (amount > 0.15) return { level: 3, label: "Heavy" };
-    if (amount > 0.05) return { level: 2, label: "Medium" };
-    return { level: 1, label: "Light" };
+    if (amount > 0.3) return { label: "Extreme" };
+    if (amount > 0.15) return { label: "Heavy" };
+    if (amount > 0.05) return { label: "Medium" };
+    return { label: "Light" };
   };
 
   const lastPastIdx = points.reduce((acc, p, i) => (p.isPast ? i : acc), -1);
@@ -401,12 +401,14 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
         {points.map((point, i) => {
         const intensity = intensityFor(point.precip);
         if (!intensity) return null;
-        const barHeight = CH * (intensity.level / 4);
-        const barWidth = Math.max(3, Math.min(8, CW / n * 0.58));
-        const barCenterX = Math.max(
-          LP + barWidth / 2,
-          Math.min(LP + CW - barWidth / 2, ptX(i, n))
-        );
+        // Scale bar height continuously with hourly precipitation amount.
+        // The label tiers remain separate so the graph keeps its Light–Extreme guide.
+        const barHeight = Math.max(2, CH * Math.min(point.precip / 0.4, 1));
+        const hourlySpacing = CW / (n - 1);
+        const barWidth = Math.min(8, hourlySpacing * 0.68);
+        // Keep every hour equally spaced while leaving half a bar-width at each edge.
+        const barCenterX = LP + barWidth / 2
+          + (i / (n - 1)) * (CW - barWidth);
         return <rect key={`intensity-${i}`}
           x={barCenterX - barWidth / 2} y={TP + CH - barHeight}
           width={barWidth} height={barHeight} rx="1.2"
