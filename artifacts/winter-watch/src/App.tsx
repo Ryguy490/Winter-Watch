@@ -346,6 +346,9 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
   return (
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
       <defs>
+        <clipPath id="chart-plot-clip">
+          <rect x={LP} y={TP} width={CW} height={CH} />
+        </clipPath>
         <pattern id="no-graph-hatch" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
           <line vectorEffect="non-scaling-stroke" x1="0" y1="0" x2="0" y2="10" stroke="#9ca3af" strokeWidth="2" opacity="0.42" />
         </pattern>
@@ -394,7 +397,8 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
           </g>
         );
       })}
-      {mode === "intensity" && hasGraphData && points.map((point, i) => {
+      {mode === "intensity" && hasGraphData && <g clipPath="url(#chart-plot-clip)">
+        {points.map((point, i) => {
         const intensity = intensityFor(point.precip);
         if (!intensity) return null;
         const barHeight = CH * (intensity.level / 4);
@@ -403,7 +407,8 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
           x={ptX(i, n) - barWidth / 2} y={TP + CH - barHeight}
           width={barWidth} height={barHeight} rx="1.2"
           fill={PRECIP_COLORS[point.type]} opacity="0.95" />;
-      })}
+        })}
+      </g>}
       {mode === "intensity" && hasGraphData && points.every((point) => point.precip <= 0) && (
         <text x={LP + CW / 2} y={TP + CH / 2}
           textAnchor="middle" dominantBaseline="middle"
@@ -681,7 +686,7 @@ export default function App() {
               alt=""
               width={40}
               height={40}
-              className="object-contain"
+              className="object-contain rounded-lg"
               aria-hidden="true"
             />
             <h1 className="text-2xl font-bold tracking-tight text-white">Winter Watch</h1>
