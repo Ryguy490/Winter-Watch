@@ -322,7 +322,7 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
   const precipPts = hasGraphData
     ? points.map((p, i) => ({ x: ptX(i, n), y: Math.max(TP, precipY(p.precip) - 2) }))
     : [];
-  const noPrecipitationColor = "#a1a1aa";
+  const noPrecipitationColor = "#d1d5db";
   // Hourly precipitation amount (inches) determines the intensity tier.
   // The tiers are fixed so different selected days remain comparable.
   const intensityFor = (amount: number): { label: string } | null => {
@@ -350,7 +350,7 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
           <rect x={LP} y={TP} width={CW} height={CH} />
         </clipPath>
         <pattern id="no-graph-hatch" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
-          <line vectorEffect="non-scaling-stroke" x1="0" y1="0" x2="0" y2="10" stroke="#9ca3af" strokeWidth="2" opacity="0.42" />
+          <line vectorEffect="non-scaling-stroke" x1="0" y1="0" x2="0" y2="10" stroke="#cbd5e1" strokeWidth="2" opacity="0.28" />
         </pattern>
       </defs>
 
@@ -370,7 +370,7 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
       {nowX > 0 && (
         <>
           <line vectorEffect="non-scaling-stroke" x1={nowX} y1={TP - 4} x2={nowX} y2={TP + CH + 4}
-            stroke="#cbd5e1" strokeWidth="0.8" strokeDasharray="3,3" opacity="0.35" />
+            stroke="#e2e8f0" strokeWidth="0.8" strokeDasharray="3,3" opacity="0.28" />
           <text x={nowX + 3} y={TP + 8} fontSize="6.5" fill="#94a3b8" opacity="0.9">Now</text>
         </>
       )}
