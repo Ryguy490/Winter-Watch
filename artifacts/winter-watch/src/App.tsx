@@ -7,6 +7,7 @@ const DEFAULT_LOCATION: LocationChoice = {
   longitude: -78.5097,
 };
 const FAVORITES_STORAGE_KEY = "winter-watch-favorite-locations";
+const LOCATION_PROMPTED_STORAGE_KEY = "winter-watch-location-prompted";
 
 interface LocationChoice {
   name: string;
@@ -97,7 +98,7 @@ function dateFromKey(key: string): Date {
 }
 
 function getDayOptions(todayKey: string): DayOption[] {
-  return Array.from({ length: 8 }, (_, index) => {
+  return Array.from({ length: 16 }, (_, index) => {
     const offset = index - 1;
     const date = dateFromKey(todayKey);
     date.setDate(date.getDate() + offset);
@@ -148,17 +149,28 @@ function createDayForecast(key: string, points: HourPoint[]): DayForecast {
   };
 }
 
-function getWeatherIcon(code: number): string {
-  if (code === 0) return "☀️";
-  if (code <= 2) return "🌤️";
-  if (code === 3) return "☁️";
-  if (code === 45 || code === 48) return "🌫️";
-  if (code >= 51 && code <= 67) return "🌧️";
-  if (code >= 71 && code <= 77) return "❄️";
-  if (code >= 80 && code <= 82) return "🌦️";
-  if (code === 85 || code === 86) return "🌨️";
-  if (code >= 95) return "⛈️";
-  return "🌤️";
+function WeatherIcon({ code }: { code: number }) {
+  const clear = code === 0;
+  const partlyCloudy = code === 1 || code === 2;
+  const cloudy = code === 3;
+  const fog = code === 45 || code === 48;
+  const snow = (code >= 71 && code <= 77) || code === 85 || code === 86;
+  const thunder = code >= 95;
+  const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
+  return (
+    <svg viewBox="0 0 48 48" width="34" height="34" fill="none" aria-hidden="true" className="drop-shadow-sm">
+      {(clear || partlyCloudy) && <g stroke="#fbbf24" strokeWidth="2.4" strokeLinecap="round">
+        <circle cx="17" cy="16" r="7" fill="#fbbf24" stroke="none" />
+        <path d="M17 3v4M17 25v4M4 16h4M26 16h4M7.8 6.8l2.8 2.8M23.4 22.4l2.8 2.8M26.2 6.8l-2.8 2.8" />
+      </g>}
+      {(partlyCloudy || cloudy || fog || snow || thunder || rain) && <path d="M13 34h22.2a8.3 8.3 0 0 0 .2-16.6 12 12 0 0 0-22.8-1.1A8.9 8.9 0 0 0 13 34Z" fill="#dbeafe" stroke="#93c5fd" strokeWidth="1.8" strokeLinejoin="round" />}
+      {fog && <g stroke="#cbd5e1" strokeWidth="2" strokeLinecap="round"><path d="M9 39h30M14 43h20" /></g>}
+      {rain && <g stroke="#60a5fa" strokeWidth="2.8" strokeLinecap="round"><path d="m17 38-2 5M26 38l-2 5M35 38l-2 5" /></g>}
+      {snow && <g stroke="#bfdbfe" strokeWidth="1.8" strokeLinecap="round"><path d="M18 38v8M14.5 40l7 4M21.5 40l-7 4M31 38v8M27.5 40l7 4M34.5 40l-7 4" /></g>}
+      {thunder && <path d="m25 31-6 9h6l-2 7 9-12h-6l3-4Z" fill="#fbbf24" stroke="#f59e0b" strokeWidth="1" strokeLinejoin="round" />}
+      {clear && <circle cx="17" cy="16" r="7" fill="#fbbf24" />}
+    </svg>
+  );
 }
 
 function getMetricStats(day: DayForecast | null, selection: PrecipSelection) {
@@ -191,7 +203,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   url.searchParams.set("hourly", "snowfall,temperature_2m,precipitation,weather_code,precipitation_probability");
   url.searchParams.set("temperature_unit", "fahrenheit");
   url.searchParams.set("timezone", "auto");
-  url.searchParams.set("forecast_days", "7");
+  url.searchParams.set("forecast_days", "15");
   url.searchParams.set("past_days", "1");
 
   const res = await fetch(url.toString());
@@ -555,7 +567,9 @@ export default function App() {
   const isYesterdaySelected = selectedDayKey === getDateKey(yesterdayDate);
   const metricName = precipSelection === "total"
     ? "Precipitation"
-    : PRECIP_SELECTIONS.find((option) => option.value === precipSelection)?.label ?? "Snow";
+    : precipSelection === "mixed"
+      ? "Mixed Precipitation"
+      : PRECIP_SELECTIONS.find((option) => option.value === precipSelection)?.label ?? "Snow";
 
   const load = useCallback(async (showLoading = true) => {
     const requestId = ++requestIdRef.current;
@@ -587,8 +601,16 @@ export default function App() {
       setLocationStatus("Location access is unavailable in this browser");
       return;
     }
+    let locationWasAlreadyRequested = false;
+    try {
+      locationWasAlreadyRequested = localStorage.getItem(LOCATION_PROMPTED_STORAGE_KEY) === "1";
+      if (!locationWasAlreadyRequested) localStorage.setItem(LOCATION_PROMPTED_STORAGE_KEY, "1");
+    } catch {
+      // If storage is unavailable, browser-level permission handling still prevents repeated prompts after a decision.
+    }
+    if (locationWasAlreadyRequested) return;
     const locationRequestId = ++locationSelectionRef.current;
-    navigator.geolocation.getCurrentPosition(
+    const requestCurrentLocation = () => navigator.geolocation!.getCurrentPosition(
       async (position) => {
         const latitude = position.coords.latitude;
         const longitude = position.coords.longitude;
@@ -635,6 +657,24 @@ export default function App() {
       () => setLocationStatus("Location permission not granted · choose a place below"),
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
+    const resolveLocationPermission = async () => {
+      if (!navigator.permissions?.query) {
+        if (!locationWasAlreadyRequested) requestCurrentLocation();
+        return;
+      }
+      try {
+        const permission = await navigator.permissions.query({ name: "geolocation" });
+        if (permission.state === "granted" || (!locationWasAlreadyRequested && permission.state === "prompt")) {
+          requestCurrentLocation();
+        } else if (permission.state === "denied") {
+          setLocationStatus("Location permission not granted · choose a place below");
+        }
+      } catch {
+        // Older WebKit versions may not expose geolocation permission queries.
+        if (!locationWasAlreadyRequested) requestCurrentLocation();
+      }
+    };
+    void resolveLocationPermission();
   }, []);
 
   useEffect(() => {
@@ -850,7 +890,7 @@ export default function App() {
                           </span>
                           <span className="text-[10px] leading-none opacity-75">{date.getDate()}</span>
                           <span className="my-1 text-[25px] leading-none" aria-hidden="true">
-                            {forecast ? getWeatherIcon(forecast.weatherCode) : "—"}
+                            {forecast ? <WeatherIcon code={forecast.weatherCode} /> : "—"}
                           </span>
                           <span className="text-sm font-bold leading-none">
                             {forecast?.high != null ? `${forecast.high}°` : "—"}
@@ -1011,7 +1051,7 @@ function StatRow({ label, value }: { label: string; value: number }) {
 function PrecipitationTotals({ day }: { day: DayForecast | null }) {
   const categories = [
     { type: "snow", label: "Snow" },
-    { type: "mixed", label: "Mixed" },
+    { type: "mixed", label: "Mixed Precipitation" },
     { type: "ice", label: "Ice" },
     { type: "rain", label: "Rain" },
   ] as const;

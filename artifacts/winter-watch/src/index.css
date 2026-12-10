@@ -61,18 +61,33 @@
   * { @apply border-border; }
   body {
     @apply font-sans antialiased text-foreground;
+    position: relative;
+    isolation: isolate;
     background-color: #0b1628;
+    image-rendering: auto;
+    min-height: 100vh;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
     background-image: url('/winter-background.jpg');
     background-position: center center;
     background-size: cover;
     background-repeat: no-repeat;
-    background-attachment: fixed;
-    image-rendering: auto;
-    min-height: 100vh;
+    pointer-events: none;
   }
 }
 
 
+
+.hourly-weather-chart {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+}
 
 /* On iPad-sized screens, scale only the graph; keep SVG text proportional. */
 @media (min-width: 768px) and (max-width: 1400px) {
