@@ -31,6 +31,8 @@ interface HourPoint {
   temp: number;
   precip: number;
   type: PrecipType;
+  weatherCode: number;
+  precipProbability: number;
   isPast: boolean;
 }
 
@@ -48,6 +50,10 @@ interface DayForecast {
   points: HourPoint[];
   totals: PrecipTotals;
   peakHour: string | null;
+  high: number | null;
+  low: number | null;
+  weatherCode: number;
+  precipProbability: number;
 }
 
 interface SnowData {
@@ -108,6 +114,13 @@ function getDayOptions(todayKey: string): DayOption[] {
 
 function createDayForecast(key: string, points: HourPoint[]): DayForecast {
   const totals: PrecipTotals = { rain: 0, mixed: 0, snow: 0, ice: 0, total: 0 };
+  const temperatures = points.map((point) => point.temp);
+  const weatherCounts = new Map<number, number>();
+  for (const point of points) {
+    weatherCounts.set(point.weatherCode, (weatherCounts.get(point.weatherCode) ?? 0) + 1);
+  }
+  const weatherCode = [...weatherCounts.entries()]
+    .sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
   for (const point of points) {
     if (point.type === "none") continue;
     totals[point.type] += point.precip;
@@ -128,7 +141,24 @@ function createDayForecast(key: string, points: HourPoint[]): DayForecast {
       total: round1(totals.total),
     },
     peakHour: peak?.label ?? null,
+    high: temperatures.length ? Math.round(Math.max(...temperatures)) : null,
+    low: temperatures.length ? Math.round(Math.min(...temperatures)) : null,
+    weatherCode,
+    precipProbability: points.length ? Math.max(...points.map((point) => point.precipProbability)) : 0,
   };
+}
+
+function getWeatherIcon(code: number): string {
+  if (code === 0) return "☀️";
+  if (code <= 2) return "🌤️";
+  if (code === 3) return "☁️";
+  if (code === 45 || code === 48) return "🌫️";
+  if (code >= 51 && code <= 67) return "🌧️";
+  if (code >= 71 && code <= 77) return "❄️";
+  if (code >= 80 && code <= 82) return "🌦️";
+  if (code === 85 || code === 86) return "🌨️";
+  if (code >= 95) return "⛈️";
+  return "🌤️";
 }
 
 function getMetricStats(day: DayForecast | null, selection: PrecipSelection) {
@@ -158,7 +188,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("latitude", String(latitude));
   url.searchParams.set("longitude", String(longitude));
-  url.searchParams.set("hourly", "snowfall,temperature_2m,precipitation,weather_code");
+  url.searchParams.set("hourly", "snowfall,temperature_2m,precipitation,weather_code,precipitation_probability");
   url.searchParams.set("temperature_unit", "fahrenheit");
   url.searchParams.set("timezone", "auto");
   url.searchParams.set("forecast_days", "7");
@@ -173,6 +203,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const precipMm: number[] = json.hourly?.precipitation ?? [];
   const temps: number[]  = json.hourly?.temperature_2m ?? [];
   const codes: number[]  = json.hourly?.weather_code ?? [];
+  const probabilities: number[] = json.hourly?.precipitation_probability ?? [];
 
   const now = new Date();
   const dayKeys = new Set(getDayOptions(todayKey).map((day) => day.key));
@@ -193,7 +224,15 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
         : mmToInches(precipMm[i] ?? 0);
     const isPast = time <= now;
     const points = groupedPoints.get(key) ?? [];
-    points.push({ label: formatHour(time), temp, precip: inches, type, isPast });
+    points.push({
+      label: formatHour(time),
+      temp,
+      precip: inches,
+      type,
+      weatherCode: codes[i] ?? 0,
+      precipProbability: probabilities[i] ?? 0,
+      isPast,
+    });
     groupedPoints.set(key, points);
   }
 
@@ -786,25 +825,46 @@ export default function App() {
                 <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Day
                 </p>
-                <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Choose forecast day">
-                  {dayOptions.map(({ key, label }) => {
-                    const selected = selectedDayKey === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setSelectedDayKey(key)}
-                        className={`min-w-0 rounded-lg border px-1 py-2 text-[10px] font-semibold leading-tight transition-colors ${
-                          selected
-                            ? "border-blue-300/70 bg-blue-400/25 text-white"
-                            : "border-white/22 bg-white/[0.04] text-muted-foreground hover:text-white"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
+                <div className="overflow-x-auto pb-1 scrollbar-thin" role="group" aria-label="Choose forecast day">
+                  <div className="flex min-w-max gap-1.5">
+                    {dayOptions.map(({ key }) => {
+                      const selected = selectedDayKey === key;
+                      const current = key === todayKey;
+                      const forecast = data.days.find((day) => day.key === key);
+                      const date = dateFromKey(key);
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-pressed={selected}
+                          aria-label={`${date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, high ${forecast?.high ?? "unavailable"} degrees, low ${forecast?.low ?? "unavailable"} degrees, precipitation chance ${Math.round(forecast?.precipProbability ?? 0)} percent`}
+                          onClick={() => setSelectedDayKey(key)}
+                          className={`flex w-[76px] shrink-0 flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-center transition-colors ${
+                            current
+                              ? "border-white/35 bg-slate-400/25 text-white"
+                              : "border-white/15 bg-white/[0.025] text-muted-foreground hover:bg-white/[0.07] hover:text-white"
+                          } ${selected && !current ? "ring-1 ring-blue-300/70" : ""} ${selected && current ? "ring-1 ring-white/60" : ""}`}
+                        >
+                          <span className="text-[11px] font-bold uppercase tracking-wide">
+                            {date.toLocaleDateString(undefined, { weekday: "short" })}
+                          </span>
+                          <span className="text-[10px] leading-none opacity-75">{date.getDate()}</span>
+                          <span className="my-1 text-[25px] leading-none" aria-hidden="true">
+                            {forecast ? getWeatherIcon(forecast.weatherCode) : "—"}
+                          </span>
+                          <span className="text-sm font-bold leading-none">
+                            {forecast?.high != null ? `${forecast.high}°` : "—"}
+                          </span>
+                          <span className="text-xs leading-none opacity-75">
+                            {forecast?.low != null ? `${forecast.low}°` : "—"}
+                          </span>
+                          <span className="mt-1 text-[11px] font-semibold leading-none">
+                            {Math.round(forecast?.precipProbability ?? 0)}%
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
