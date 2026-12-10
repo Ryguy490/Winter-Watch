@@ -72,7 +72,7 @@ const PRECIP_COLORS: Record<PrecipType, string> = {
 
 const LEGEND_ITEMS: { type: PrecipType; label: string }[] = [
   { type: "rain",  label: "Rain"  },
-  { type: "mixed", label: "Mixed Precipitation" },
+  { type: "mixed", label: "Mixed" },
   { type: "snow",  label: "Snow"  },
   { type: "ice",   label: "Ice"   },
 ];
@@ -610,7 +610,7 @@ export default function App() {
     }
     if (locationWasAlreadyRequested) return;
     const locationRequestId = ++locationSelectionRef.current;
-    navigator.geolocation.getCurrentPosition(
+    const requestCurrentLocation = () => navigator.geolocation!.getCurrentPosition(
       async (position) => {
         const latitude = position.coords.latitude;
         const longitude = position.coords.longitude;
@@ -657,6 +657,24 @@ export default function App() {
       () => setLocationStatus("Location permission not granted · choose a place below"),
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
+    const resolveLocationPermission = async () => {
+      if (!navigator.permissions?.query) {
+        if (!locationWasAlreadyRequested) requestCurrentLocation();
+        return;
+      }
+      try {
+        const permission = await navigator.permissions.query({ name: "geolocation" });
+        if (permission.state === "granted" || (!locationWasAlreadyRequested && permission.state === "prompt")) {
+          requestCurrentLocation();
+        } else if (permission.state === "denied") {
+          setLocationStatus("Location permission not granted · choose a place below");
+        }
+      } catch {
+        // Older WebKit versions may not expose geolocation permission queries.
+        if (!locationWasAlreadyRequested) requestCurrentLocation();
+      }
+    };
+    void resolveLocationPermission();
   }, []);
 
   useEffect(() => {
@@ -1033,7 +1051,7 @@ function StatRow({ label, value }: { label: string; value: number }) {
 function PrecipitationTotals({ day }: { day: DayForecast | null }) {
   const categories = [
     { type: "snow", label: "Snow" },
-    { type: "mixed", label: "Mixed" },
+    { type: "mixed", label: "Mixed Precipitation" },
     { type: "ice", label: "Ice" },
     { type: "rain", label: "Rain" },
   ] as const;
