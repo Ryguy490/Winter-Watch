@@ -159,16 +159,18 @@ function WeatherIcon({ code }: { code: number }) {
   const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
   return (
     <svg viewBox="0 0 48 48" width="34" height="34" fill="none" aria-hidden="true" className="drop-shadow-sm">
-      {(clear || partlyCloudy) && <g stroke="#fbbf24" strokeWidth="2.4" strokeLinecap="round">
-        <circle cx="17" cy="16" r="7" fill="#fbbf24" stroke="none" />
-        <path d="M17 3v4M17 25v4M4 16h4M26 16h4M7.8 6.8l2.8 2.8M23.4 22.4l2.8 2.8M26.2 6.8l-2.8 2.8" />
+      {(clear || partlyCloudy) && <g transform={clear ? "translate(7 8)" : undefined}>
+        <g stroke="#f59e0b" strokeWidth="2.6" strokeLinecap="round">
+          <path d="M17 2.5v4M17 25.5v4M3.5 16h4M26.5 16h4M7.45 6.45l2.85 2.85M23.7 22.7l2.85 2.85M26.55 6.45 23.7 9.3M10.3 22.7l-2.85 2.85" />
+        </g>
+        <circle cx="17" cy="16" r="7.8" fill="#fbbf24" stroke="#f59e0b" strokeWidth="1.3" />
+        <circle cx="14.5" cy="13.5" r="2.1" fill="#fde68a" opacity="0.75" />
       </g>}
       {(partlyCloudy || cloudy || fog || snow || thunder || rain) && <path d="M13 34h22.2a8.3 8.3 0 0 0 .2-16.6 12 12 0 0 0-22.8-1.1A8.9 8.9 0 0 0 13 34Z" fill="#dbeafe" stroke="#93c5fd" strokeWidth="1.8" strokeLinejoin="round" />}
       {fog && <g stroke="#cbd5e1" strokeWidth="2" strokeLinecap="round"><path d="M9 39h30M14 43h20" /></g>}
       {rain && <g stroke="#60a5fa" strokeWidth="2.8" strokeLinecap="round"><path d="m17 38-2 5M26 38l-2 5M35 38l-2 5" /></g>}
       {snow && <g stroke="#bfdbfe" strokeWidth="1.8" strokeLinecap="round"><path d="M18 38v8M14.5 40l7 4M21.5 40l-7 4M31 38v8M27.5 40l7 4M34.5 40l-7 4" /></g>}
       {thunder && <path d="m25 31-6 9h6l-2 7 9-12h-6l3-4Z" fill="#fbbf24" stroke="#f59e0b" strokeWidth="1" strokeLinejoin="round" />}
-      {clear && <circle cx="17" cy="16" r="7" fill="#fbbf24" />}
     </svg>
   );
 }
