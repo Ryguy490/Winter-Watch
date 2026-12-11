@@ -399,6 +399,15 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const precipPts = hasGraphData
     ? points.map((p, i) => ({ x: ptX(i, n), y: Math.max(TP, precipY(p.precip) - 2) }))
     : [];
+  // Probability is plotted independently from precipitation amount so even
+  // low-chance hours (for example 3%) remain visible when expected amount is 0.
+  const probabilityPts = hasGraphData
+    ? points.map((p, i) => ({
+        x: ptX(i, n),
+        y: TP + CH - Math.max(7, (Math.max(0, Math.min(100, p.precipProbability)) / 100) * CH),
+      }))
+    : [];
+  const hasProbabilityData = points.some((point) => point.precipProbability > 0);
   const noPrecipitationColor = "#d1d5db";
   // Hourly precipitation amount (inches) determines the intensity tier.
   // The tiers are fixed so different selected days remain comparable.
@@ -524,6 +533,26 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           fontSize="6.5" fill="#cbd5e1" opacity="0.9">{label}</text>;
       })}
 
+      {/* Hourly precipitation probability — independent of the amount curve. */}
+      {hasGraphData && hasProbabilityData && (
+        <g clipPath="url(#chart-plot-clip)">
+          <path vectorEffect="non-scaling-stroke"
+            d={smoothPath(probabilityPts)}
+            fill="none" stroke="#fbbf24" strokeWidth="2"
+            strokeDasharray="4,3" strokeLinecap="round" opacity="0.98" />
+          {probabilityPts.map((point, i) => points[i].precipProbability > 0 ? (
+            <circle key={`probability-${i}`} cx={point.x} cy={point.y}
+              r="2.3" fill="#fbbf24" stroke="#172033" strokeWidth="0.8" />
+          ) : null)}
+        </g>
+      )}
+      {hasGraphData && hasProbabilityData && (
+        <text x={LP + CW - 2} y={TP + 8} textAnchor="end"
+          fontSize="7" fontWeight="700" fill="#fbbf24">
+          Chance of precipitation
+        </text>
+      )}
+
       {/* Temperature — dark halo plus per-segment cool-to-warm colors.
           The halo keeps this line distinct where it crosses precipitation. */}
       {mode === "precipitation" && hasGraphData && <path vectorEffect="non-scaling-stroke" d={smoothPath(tempPts)}
@@ -575,6 +604,16 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           <circle cx="0"
             cy={mode === "intensity" ? TP + CH - Math.max(2, CH * Math.min((selectedHour?.precip ?? 0) / 0.4, 1)) : (tempPts[selectedHourIndex]?.y ?? TP + CH / 2)}
             r="4.5" fill="#f8fafc" stroke="#0b1628" strokeWidth="1.5" />
+          {hasProbabilityData && (selectedHour?.precipProbability ?? 0) > 0 && (
+            <>
+              <circle cx="0" cy={probabilityPts[selectedHourIndex]?.y ?? TP + CH - 7}
+                r="4" fill="#fbbf24" stroke="#172033" strokeWidth="1.2" />
+              <text x="6" y={(probabilityPts[selectedHourIndex]?.y ?? TP + CH - 7) - 7}
+                fontSize="8" fontWeight="700" fill="#fbbf24">
+                {Math.round(selectedHour?.precipProbability ?? 0)}%
+              </text>
+            </>
+          )}
         </g>
       )}
       {hasGraphData && <rect x={LP} y={TP} width={CW} height={CH}
