@@ -603,25 +603,18 @@ export default function App() {
       setLocationStatus("Location access is unavailable in this browser");
       return;
     }
-    let locationWasAlreadyRequested = false;
-    try {
-      locationWasAlreadyRequested = localStorage.getItem(LOCATION_PROMPTED_STORAGE_KEY) === "1";
-      if (!locationWasAlreadyRequested) localStorage.setItem(LOCATION_PROMPTED_STORAGE_KEY, "1");
-    } catch {
-      // If storage is unavailable, browser-level permission handling still prevents repeated prompts after a decision.
-    }
-    if (locationWasAlreadyRequested) return;
+
     const locationRequestId = ++locationSelectionRef.current;
     const requestCurrentLocation = () => navigator.geolocation!.getCurrentPosition(
       async (position) => {
         const latitude = position.coords.latitude;
         const longitude = position.coords.longitude;
+        if (locationSelectionRef.current !== locationRequestId) return;
         setIsCurrentLocation(true);
         setLocation({ name: "Finding nearby town…", region: "", latitude, longitude });
         setLocationStatus("Using your current location");
 
         // Reverse-geocode the GPS coordinates to the nearest named populated place.
-        // Nominatim's city-level zoom returns a town/city rather than a street address.
         try {
           const reverseUrl = new URL("https://nominatim.openstreetmap.org/reverse");
           reverseUrl.searchParams.set("format", "jsonv2");
@@ -644,38 +637,47 @@ export default function App() {
             address.suburb ||
             address.city_district ||
             result.name;
-          if (townName && locationSelectionRef.current === locationRequestId) {
-            setLocation((current) => ({ ...current, name: townName }));
-          } else if (locationSelectionRef.current === locationRequestId) {
-            setLocation((current) => ({ ...current, name: "your area" }));
+          if (locationSelectionRef.current === locationRequestId) {
+            setLocation((current) => ({
+              ...current,
+              name: townName || "your area",
+            }));
           }
         } catch {
-          // Keep a useful generic label if reverse geocoding is unavailable.
           if (locationSelectionRef.current === locationRequestId) {
             setLocation((current) => ({ ...current, name: "your area" }));
           }
         }
       },
-      () => setLocationStatus("Location permission not granted · choose a place below"),
+      () => {
+        if (locationSelectionRef.current === locationRequestId) {
+          setLocationStatus("Location permission not granted · choose a place below");
+        }
+      },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
+
     const resolveLocationPermission = async () => {
+      // The browser's permission state is authoritative. Do not use a local
+      // "prompted" flag: it can suppress the first real request after a reload.
       if (!navigator.permissions?.query) {
-        if (!locationWasAlreadyRequested) requestCurrentLocation();
+        requestCurrentLocation();
         return;
       }
       try {
         const permission = await navigator.permissions.query({ name: "geolocation" });
-        if (permission.state === "granted" || (!locationWasAlreadyRequested && permission.state === "prompt")) {
+        if (locationSelectionRef.current !== locationRequestId) return;
+        if (permission.state === "granted" || permission.state === "prompt") {
           requestCurrentLocation();
-        } else if (permission.state === "denied") {
+        } else {
           setLocationStatus("Location permission not granted · choose a place below");
         }
       } catch {
-        // Older WebKit versions may not expose geolocation permission queries.
-        if (!locationWasAlreadyRequested) requestCurrentLocation();
+        // Some browsers do not implement the Permissions API consistently.
+        requestCurrentLocation();
       }
     };
+
     void resolveLocationPermission();
   }, []);
 
