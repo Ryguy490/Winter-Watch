@@ -446,16 +446,17 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           </div>
         </div>
       )}
-      {selectedHour && mode === "precipitation" && isScrubbing && (
-        <div
-          className="pointer-events-none absolute top-0 z-10 min-w-[88px] -translate-x-1/2 rounded-lg border border-white/25 bg-slate-400/20 px-2.5 py-1.5 text-center text-white shadow-lg backdrop-blur-sm"
-          style={{ left: `${Math.max(12, Math.min(88, (ptX(Math.min(selectedHourIndex, n - 1), n) / VW) * 100))}%` }}
-        >
-          <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
-          <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
-          <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
-        </div>
-      )}
+      <div className="hourly-weather-chart-wrap">
+        {selectedHour && mode === "precipitation" && isScrubbing && (
+          <div
+            className="pointer-events-none absolute top-0 z-10 min-w-[88px] -translate-x-1/2 rounded-lg border border-white/25 bg-slate-400/20 px-2.5 py-1.5 text-center text-white shadow-lg backdrop-blur-sm"
+            style={{ left: `${(ptX(Math.min(selectedHourIndex, n - 1), n) / VW) * 100}%` }}
+          >
+            <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
+            <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
+            <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
+          </div>
+        )}
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
       <defs>
         <clipPath id="chart-plot-clip">
@@ -621,6 +622,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP + CH} x2={LP + CW} y2={TP + CH} stroke="#94a3b8" strokeWidth="1" />
       <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP} x2={LP + CW} y2={TP} stroke="#94a3b8" strokeWidth="1" />
     </svg>
+      </div>
     </div>
   );
 }

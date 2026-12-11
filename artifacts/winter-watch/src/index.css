@@ -82,6 +82,11 @@
 
 
 
+.hourly-weather-chart-wrap {
+  position: relative;
+  width: 100%;
+}
+
 .hourly-weather-chart {
   display: block;
   width: 100%;
@@ -89,12 +94,10 @@
   height: auto;
 }
 
-/* On iPad-sized screens, scale only the graph; keep SVG text proportional. */
+/* Keep the card and SVG in the same positioning box at tablet widths. */
 @media (min-width: 768px) and (max-width: 1400px) {
-  .hourly-weather-chart {
-    display: block;
+  .hourly-weather-chart-wrap {
     width: 66.6667%;
-    height: auto;
     margin-inline: auto;
   }
 }
