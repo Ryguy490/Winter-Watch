@@ -258,7 +258,13 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   return { days, lastUpdated: new Date() };
 }
 
-function wmoConditionLabel(code: number): string {
+function wmoConditionLabel(code: number, amount = 0, type: PrecipType = "none"): string {
+  if (type === "rain" && amount > 0) {
+    if (amount < 0.1) return "Drizzle";
+    if (amount < 0.25) return "Light rain";
+    if (amount < 0.5) return "Rain";
+    return "Heavy rain";
+  }
   if (code === 0) return "Clear";
   if (code === 1 || code === 2) return "Partly cloudy";
   if (code === 3) return "Cloudy";
@@ -411,7 +417,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         y: p.precip > 0
           ? Math.max(TP, precipY(p.precip) - 2)
           : p.precipProbability > 0
-            ? TP + CH - 7 + Math.sin(i * 1.15) * 1.4
+            ? TP + CH - 4 + Math.sin(i * 1.15) * 0.6
             : TP + CH - 2,
       }))
     : [];
@@ -442,7 +448,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
           <div className="min-w-0">
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
+            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.precip, selectedHour.type)} · {Math.round(selectedHour.temp)}°</p>
           </div>
           <div className="shrink-0 text-right">
             <p className="text-sm font-semibold">This hour: {Math.round(selectedHour.precipProbability)}%</p>
@@ -460,7 +466,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           >
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
             <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
-            <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
+            <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.precip, selectedHour.type)} · {Math.round(selectedHour.temp)}°</p>
           </div>
         )}
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
