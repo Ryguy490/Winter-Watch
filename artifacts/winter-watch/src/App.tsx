@@ -200,6 +200,51 @@ function getMetricStats(day: DayForecast | null, selection: PrecipSelection) {
   };
 }
 
+/**
+ * Some forecast models provide precipitation probability in multi-hour steps,
+ * repeated across hourly timestamps. Treat the midpoint of each repeated run
+ * as its source estimate and interpolate between those estimates so the chart
+ * does not hold a flat value for the entire model interval.
+ *
+ * Original values remain unchanged when they are already hourly-varying or
+ * when the whole series is constant. Interpolated values are clamped to 0–100.
+ */
+function interpolateRepeatedProbabilitySteps(values: number[]): number[] {
+  if (values.length < 3) return values;
+
+  const runs: Array<{ start: number; end: number; value: number; center: number }> = [];
+  for (let i = 0; i < values.length;) {
+    const raw = values[i];
+    const value = Math.max(0, Math.min(100, Number.isFinite(raw) ? raw : 0));
+    let end = i;
+    while (end + 1 < values.length && values[end + 1] === raw) end++;
+    runs.push({ start: i, end, value, center: (i + end) / 2 });
+    i = end + 1;
+  }
+
+  if (runs.length < 2 || !runs.some((run) => run.end > run.start)) return values;
+
+  const result = values.map((value) => Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0)));
+  for (let r = 0; r < runs.length - 1; r++) {
+    const left = runs[r];
+    const right = runs[r + 1];
+    if (left.value === right.value) continue;
+
+    // Repeated hourly values represent one multi-hour model estimate.
+    // Anchor that estimate at the run's midpoint, then interpolate toward
+    // the next run's midpoint. This avoids shifting the estimate earlier.
+    const from = left.center;
+    const to = right.center;
+    const span = to - from;
+    if (span <= 0) continue;
+    for (let i = Math.ceil(from); i <= Math.floor(to); i++) {
+      const fraction = (i - from) / span;
+      result[i] = Math.round(Math.max(0, Math.min(100, left.value + (right.value - left.value) * fraction)));
+    }
+  }
+  return result;
+}
+
 async function fetchSnowData(todayKey: string, latitude: number, longitude: number): Promise<SnowData> {
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("latitude", String(latitude));
@@ -219,7 +264,8 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const precipMm: number[] = json.hourly?.precipitation ?? [];
   const temps: number[]  = json.hourly?.temperature_2m ?? [];
   const codes: number[]  = json.hourly?.weather_code ?? [];
-  const probabilities: number[] = json.hourly?.precipitation_probability ?? [];
+  const rawProbabilities: number[] = json.hourly?.precipitation_probability ?? [];
+  const probabilities = interpolateRepeatedProbabilitySteps(rawProbabilities);
 
   const now = new Date();
   const dayKeys = new Set(getDayOptions(todayKey).map((day) => day.key));
