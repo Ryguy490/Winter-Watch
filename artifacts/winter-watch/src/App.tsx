@@ -367,6 +367,7 @@ function f(n: number) { return n.toFixed(2); }
 // ── Weather Chart ─────────────────────────────────────────────────────────────
 function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[]; mode: ChartMode; dailyProbability: number }) {
   const [selectedHourIndex, setSelectedHourIndex] = useState(0);
+  const [isScrubbing, setIsScrubbing] = useState(false);
   const selectedHour = points[Math.min(selectedHourIndex, Math.max(0, points.length - 1))];
   const selectHourFromPointer = (event: ReactPointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -426,14 +427,14 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
             <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
           </div>
           <div className="shrink-0 text-right">
-            {mode === "intensity" ? (
+            <p className="text-sm font-semibold">This hour: {Math.round(selectedHour.precipProbability)}%</p>
+            <p className="text-[10px] text-slate-300">Daily chance: {Math.round(dailyProbability)}%</p>
+            {mode === "intensity" && (
               <>
-                <p className="text-sm font-semibold">{intensityFor(selectedHour.precip)?.label ?? "None"}</p>
+                <p className="mt-1 text-sm font-semibold">{intensityFor(selectedHour.precip)?.label ?? "None"}</p>
                 <p className="text-[10px] text-slate-300">Precipitation intensity</p>
               </>
-            ) : dailyProbability >= 10 ? (
-              <p className="text-sm font-semibold">Precipitation chance {Math.round(dailyProbability)}%</p>
-            ) : null}
+            )}
           </div>
         </div>
       )}
@@ -563,20 +564,28 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         </>
       )}
 
-      {hasGraphData && (
-        <g pointerEvents="none">
-          <line x1={ptX(Math.min(selectedHourIndex, n - 1), n)} y1={TP - 2}
-            x2={ptX(Math.min(selectedHourIndex, n - 1), n)} y2={TP + CH + 2}
-            stroke="#f8fafc" strokeWidth="1.4" strokeDasharray="3,2" opacity="0.95" />
-          <circle cx={ptX(Math.min(selectedHourIndex, n - 1), n)}
+      {hasGraphData && isScrubbing && (
+        <g pointerEvents="none"
+          transform={`translate(${ptX(Math.min(selectedHourIndex, n - 1), n)} 0)`}
+          style={{ transition: "transform 90ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
+          <line x1="0" y1={TP - 2} x2="0" y2={TP + CH + 2}
+            stroke="#f8fafc" strokeWidth="1.6" strokeDasharray="3,2" opacity="0.98" />
+          <circle cx="0"
             cy={mode === "intensity" ? TP + CH - Math.max(2, CH * Math.min((selectedHour?.precip ?? 0) / 0.4, 1)) : (tempPts[selectedHourIndex]?.y ?? TP + CH / 2)}
-            r="4" fill="#f8fafc" stroke="#0b1628" strokeWidth="1.5" />
+            r="4.5" fill="#f8fafc" stroke="#0b1628" strokeWidth="1.5" />
         </g>
       )}
       {hasGraphData && <rect x={LP} y={TP} width={CW} height={CH}
         fill="transparent" style={{ cursor: "ew-resize", touchAction: "none" }}
-        onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); selectHourFromPointer(event); }}
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setIsScrubbing(true);
+          selectHourFromPointer(event);
+        }}
         onPointerMove={(event) => { if (event.buttons > 0) selectHourFromPointer(event); }}
+        onPointerUp={() => setIsScrubbing(false)}
+        onPointerCancel={() => setIsScrubbing(false)}
+        onLostPointerCapture={() => setIsScrubbing(false)}
         role="slider" aria-label="Select forecast hour" aria-valuemin={0}
         aria-valuemax={n - 1} aria-valuenow={selectedHourIndex} />}
       {/* Axes */}
@@ -960,7 +969,7 @@ export default function App() {
                             {forecast?.low != null ? `${forecast.low}°` : "—"}
                           </span>
                           <span className="mt-1 text-[11px] font-semibold leading-none">
-                            {(forecast?.precipProbability ?? 0) >= 10 ? `${Math.round(forecast?.precipProbability ?? 0)}%` : ""}
+                            {`${Math.round(forecast?.precipProbability ?? 0)}%`}
                           </span>
                         </button>
                       );
