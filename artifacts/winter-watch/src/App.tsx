@@ -424,7 +424,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const xAxisTicks = [0, 4, 8, 12, 16, 20].filter((i) => i < n);
 
   return (
-    <div className="w-full">
+    <div className="relative w-full">
       {selectedHour && mode === "intensity" && (
         <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
           <div className="min-w-0">
@@ -441,7 +441,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       )}
       {selectedHour && mode === "precipitation" && isScrubbing && (
         <div
-          className="pointer-events-none absolute -top-[54px] z-10 min-w-[88px] -translate-x-1/2 rounded-lg border border-white/25 bg-slate-400/20 px-2.5 py-1.5 text-center text-white shadow-lg backdrop-blur-sm"
+          className="pointer-events-none absolute top-0 z-10 min-w-[88px] -translate-x-1/2 rounded-lg border border-white/25 bg-slate-400/20 px-2.5 py-1.5 text-center text-white shadow-lg backdrop-blur-sm"
           style={{ left: `${Math.max(12, Math.min(88, (ptX(Math.min(selectedHourIndex, n - 1), n) / VW) * 100))}%` }}
         >
           <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
