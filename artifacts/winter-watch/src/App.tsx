@@ -399,7 +399,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const precipPts = hasGraphData
     ? points.map((p, i) => ({
         x: ptX(i, n),
-        y: p.precip > 0 ? Math.max(TP, precipY(p.precip) - 2) : TP + CH,
+        y: p.precip > 0 ? Math.max(TP, precipY(p.precip) - 2) : TP + CH - 2,
       }))
     : [];
   const noPrecipitationColor = "#d1d5db";
@@ -575,7 +575,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       )}
 
       {hasGraphData && isScrubbing && (
-        <g pointerEvents="none" clipPath="url(#chart-plot-clip)"
+        <g pointerEvents="none"
           transform={`translate(${ptX(Math.min(selectedHourIndex, n - 1), n)} 0)`}
           style={{ transition: "transform 90ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
           <line x1="0" y1={TP} x2="0" y2={TP + CH}
