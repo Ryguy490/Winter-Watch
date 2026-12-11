@@ -130,6 +130,8 @@ function createDayForecast(key: string, points: HourPoint[]): DayForecast {
   const peak = points
     .filter((point) => !point.isPast && point.type === "snow" && point.precip > 0)
     .sort((a, b) => b.precip - a.precip)[0];
+  const isCompletedDay = points.length > 0 && points.every((point) => point.isPast);
+  const didPrecipitate = points.some((point) => point.precip > 0);
 
   return {
     key,
@@ -145,7 +147,7 @@ function createDayForecast(key: string, points: HourPoint[]): DayForecast {
     high: temperatures.length ? Math.round(Math.max(...temperatures)) : null,
     low: temperatures.length ? Math.round(Math.min(...temperatures)) : null,
     weatherCode,
-    precipProbability: points.length ? Math.max(...points.map((point) => point.precipProbability)) : 0,
+    precipProbability: isCompletedDay ? (didPrecipitate ? 100 : 0) : points.length ? Math.max(...points.map((point) => point.precipProbability)) : 0,
   };
 }
 
