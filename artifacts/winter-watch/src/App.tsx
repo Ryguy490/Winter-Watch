@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, type PointerEvent as ReactPointerEvent } from "react";
 
 const DEFAULT_LOCATION: LocationChoice = {
   name: "Wake Forest",
@@ -368,7 +368,7 @@ function f(n: number) { return n.toFixed(2); }
 function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[]; mode: ChartMode; dailyProbability: number }) {
   const [selectedHourIndex, setSelectedHourIndex] = useState(0);
   const selectedHour = points[Math.min(selectedHourIndex, Math.max(0, points.length - 1))];
-  const selectHourFromPointer = (event: React.PointerEvent<SVGSVGElement>) => {
+  const selectHourFromPointer = (event: ReactPointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     const viewX = ((event.clientX - bounds.left) / bounds.width) * VW;
     const ratio = Math.max(0, Math.min(1, (viewX - LP) / CW));
@@ -432,7 +432,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
                 <p className="text-[10px] text-slate-300">Precipitation intensity</p>
               </>
             ) : dailyProbability >= 10 ? (
-              <p className="text-sm font-semibold">Rain chance {Math.round(dailyProbability)}%</p>
+              <p className="text-sm font-semibold">Precipitation chance {Math.round(dailyProbability)}%</p>
             ) : null}
           </div>
         </div>
