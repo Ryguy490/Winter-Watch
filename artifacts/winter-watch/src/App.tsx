@@ -425,7 +425,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
 
   return (
     <div className="w-full">
-      {selectedHour && (
+      {selectedHour && mode === "intensity" && (
         <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
           <div className="min-w-0">
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
@@ -434,13 +434,19 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           <div className="shrink-0 text-right">
             <p className="text-sm font-semibold">This hour: {Math.round(selectedHour.precipProbability)}%</p>
             <p className="text-[10px] text-slate-300">Daily chance: {Math.round(dailyProbability)}%</p>
-            {mode === "intensity" && (
-              <>
-                <p className="mt-1 text-sm font-semibold">{intensityFor(selectedHour.precip)?.label ?? "None"}</p>
-                <p className="text-[10px] text-slate-300">Precipitation intensity</p>
-              </>
-            )}
+            <p className="mt-1 text-sm font-semibold">{intensityFor(selectedHour.precip)?.label ?? "None"}</p>
+            <p className="text-[10px] text-slate-300">Precipitation intensity</p>
           </div>
+        </div>
+      )}
+      {selectedHour && mode === "precipitation" && isScrubbing && (
+        <div
+          className="pointer-events-none absolute -top-[54px] z-10 min-w-[88px] -translate-x-1/2 rounded-lg border border-white/25 bg-slate-400/20 px-2.5 py-1.5 text-center text-white shadow-lg backdrop-blur-sm"
+          style={{ left: `${Math.max(12, Math.min(88, (ptX(Math.min(selectedHourIndex, n - 1), n) / VW) * 100))}%` }}
+        >
+          <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
+          <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
+          <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
         </div>
       )}
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
