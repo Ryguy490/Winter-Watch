@@ -418,6 +418,25 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const xAxisTicks = [0, 4, 8, 12, 16, 20].filter((i) => i < n);
 
   return (
+    <div className="w-full">
+      {selectedHour && (
+        <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
+          <div className="min-w-0">
+            <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
+            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
+          </div>
+          <div className="shrink-0 text-right">
+            {mode === "intensity" ? (
+              <>
+                <p className="text-sm font-semibold">{intensityFor(selectedHour.precip)?.label ?? "None"}</p>
+                <p className="text-[10px] text-slate-300">Precipitation intensity</p>
+              </>
+            ) : dailyProbability >= 10 ? (
+              <p className="text-sm font-semibold">Rain chance {Math.round(dailyProbability)}%</p>
+            ) : null}
+          </div>
+        </div>
+      )}
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
       <defs>
         <clipPath id="chart-plot-clip">
@@ -567,6 +586,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP + CH} x2={LP + CW} y2={TP + CH} stroke="#94a3b8" strokeWidth="1" />
       <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP} x2={LP + CW} y2={TP} stroke="#94a3b8" strokeWidth="1" />
     </svg>
+    </div>
   );
 }
 
