@@ -372,10 +372,16 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const [isScrubbing, setIsScrubbing] = useState(false);
   const selectedHour = points[Math.min(selectedHourIndex, Math.max(0, points.length - 1))];
   const selectHourFromPointer = (event: ReactPointerEvent<SVGRectElement>) => {
-    // The pointer target is the plot-area hitbox itself, not the full SVG.
-    // Map directly across that hitbox so the chart margins are not subtracted twice.
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    // Convert the pointer from screen pixels into the SVG viewBox coordinate
+    // system. This accounts for SVG scaling, letterboxing, and responsive width.
+    const svg = event.currentTarget.ownerSVGElement;
+    const screenMatrix = svg?.getScreenCTM();
+    if (!svg || !screenMatrix) return;
+    const pointer = svg.createSVGPoint();
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    const svgPoint = pointer.matrixTransform(screenMatrix.inverse());
+    const ratio = Math.max(0, Math.min(1, (svgPoint.x - LP) / CW));
     setSelectedHourIndex(Math.round(ratio * Math.max(0, points.length - 1)));
   };
   const n = points.length;
