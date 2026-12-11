@@ -408,18 +408,13 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const tempPts = hasGraphData
     ? points.map((p, i) => ({ x: ptX(i, n), y: tempY(p.temp, tempMin, tempMax) }))
     : [];
-  // Measurable precipitation follows its amount. When an hour has a
-  // precipitation chance but no measurable amount, lift the colored line
-  // slightly above the baseline and give it a restrained, smooth variation.
-  // Truly dry hours remain on the grey baseline.
+  // The precipitation line represents hourly probability, not precipitation amount.
+  // 0% stays on the baseline and 100% reaches the top of the plot.
+  // The existing precipitation colors, smooth curve, and intensity bars remain unchanged.
   const precipPts = hasGraphData
     ? points.map((p, i) => ({
         x: ptX(i, n),
-        y: p.precip > 0
-          ? Math.max(TP, precipY(p.precip) - 2)
-          : p.precipProbability > 0
-            ? TP + CH - 4 + Math.sin(i * 1.15) * 0.6
-            : TP + CH - 2,
+        y: TP + CH - (CH * Math.max(0, Math.min(100, p.precipProbability))) / 100,
       }))
     : [];
   const noPrecipitationColor = "#d1d5db";
