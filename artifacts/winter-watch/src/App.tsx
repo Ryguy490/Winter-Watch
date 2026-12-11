@@ -408,13 +408,19 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const tempPts = hasGraphData
     ? points.map((p, i) => ({ x: ptX(i, n), y: tempY(p.temp, tempMin, tempMax) }))
     : [];
-  // The precipitation line represents hourly probability, not precipitation amount.
+  // Lightly smooth adjacent hourly probabilities to reduce sharp zigzags
+  // while keeping the line tied to the forecast's hourly chance.
+  const smoothedProbabilities = points.map((point, index) => {
+    const previous = points[Math.max(0, index - 1)].precipProbability;
+    const current = point.precipProbability;
+    const next = points[Math.min(points.length - 1, index + 1)].precipProbability;
+    return (previous + 2 * current + next) / 4;
+  });
   // 0% stays on the baseline and 100% reaches the top of the plot.
-  // The existing precipitation colors, smooth curve, and intensity bars remain unchanged.
   const precipPts = hasGraphData
-    ? points.map((p, i) => ({
+    ? smoothedProbabilities.map((probability, i) => ({
         x: ptX(i, n),
-        y: TP + CH - (CH * Math.max(0, Math.min(100, p.precipProbability))) / 100,
+        y: TP + CH - (CH * Math.max(0, Math.min(100, probability))) / 100,
       }))
     : [];
   const noPrecipitationColor = "#d1d5db";
@@ -573,10 +579,11 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           textAnchor="end" fontSize="7" fill="#bae6fd" opacity="0.9">{Math.round(t)}°</text>
       ))}
 
-      {/* Right Y axis — precipitation */}
-      {mode === "precipitation" && [0, 0.3, 0.6].map((p) => (
-        <text key={`pr-${p}`} x={LP + CW + 4} y={precipY(p) + 2.5}
-          textAnchor="start" fontSize="7" fill="#60a5fa" opacity="0.7">{p}"</text>
+      {/* Right Y axis — hourly precipitation probability */}
+      {mode === "precipitation" && [0, 25, 50, 75, 100].map((percent) => (
+        <text key={`pr-${percent}`} x={LP + CW + 4}
+          y={TP + CH - (CH * percent) / 100 + 2.5}
+          textAnchor="start" fontSize="7" fill="#60a5fa" opacity="0.85">{percent}</text>
       ))}
 
       {/* X axis labels */}
