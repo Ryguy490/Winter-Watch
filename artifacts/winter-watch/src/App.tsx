@@ -408,13 +408,19 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const tempPts = hasGraphData
     ? points.map((p, i) => ({ x: ptX(i, n), y: tempY(p.temp, tempMin, tempMax) }))
     : [];
-  // Lightly smooth adjacent hourly probabilities to reduce sharp zigzags
-  // while keeping the line tied to the forecast's hourly chance.
+  // Smooth across a five-hour window to remove hour-to-hour zigzags.
+  // The weighted average preserves the overall 0–100% probability scale.
   const smoothedProbabilities = points.map((point, index) => {
-    const previous = points[Math.max(0, index - 1)].precipProbability;
-    const current = point.precipProbability;
-    const next = points[Math.min(points.length - 1, index + 1)].precipProbability;
-    return (previous + 2 * current + next) / 4;
+    const weights = [1, 4, 6, 4, 1];
+    let weightedTotal = 0;
+    let totalWeight = 0;
+    for (let offset = -2; offset <= 2; offset++) {
+      const sourceIndex = Math.max(0, Math.min(points.length - 1, index + offset));
+      const weight = weights[offset + 2];
+      weightedTotal += points[sourceIndex].precipProbability * weight;
+      totalWeight += weight;
+    }
+    return weightedTotal / totalWeight;
   });
   // 0% stays on the baseline and 100% reaches the top of the plot.
   const precipPts = hasGraphData
@@ -579,11 +585,12 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           textAnchor="end" fontSize="7" fill="#bae6fd" opacity="0.9">{Math.round(t)}°</text>
       ))}
 
-      {/* Right Y axis — hourly precipitation probability */}
+      {/* Right Y axis — hourly precipitation probability, from 0% to 100% */}
       {mode === "precipitation" && [0, 25, 50, 75, 100].map((percent) => (
         <text key={`pr-${percent}`} x={LP + CW + 4}
-          y={TP + CH - (CH * percent) / 100 + 2.5}
-          textAnchor="start" fontSize="7" fill="#60a5fa" opacity="0.85">{percent}</text>
+          y={Math.max(TP + 4, Math.min(TP + CH - 4, TP + CH - (CH * percent) / 100))}
+          dominantBaseline="middle" textAnchor="start" fontSize="7"
+          fill="#60a5fa" opacity="0.9">{percent}%</text>
       ))}
 
       {/* X axis labels */}
