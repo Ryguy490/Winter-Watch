@@ -408,25 +408,13 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const tempPts = hasGraphData
     ? points.map((p, i) => ({ x: ptX(i, n), y: tempY(p.temp, tempMin, tempMax) }))
     : [];
-  // Smooth across a five-hour window to remove hour-to-hour zigzags.
-  // The weighted average preserves the overall 0–100% probability scale.
-  const smoothedProbabilities = points.map((point, index) => {
-    const weights = [1, 4, 6, 4, 1];
-    let weightedTotal = 0;
-    let totalWeight = 0;
-    for (let offset = -2; offset <= 2; offset++) {
-      const sourceIndex = Math.max(0, Math.min(points.length - 1, index + offset));
-      const weight = weights[offset + 2];
-      weightedTotal += points[sourceIndex].precipProbability * weight;
-      totalWeight += weight;
-    }
-    return weightedTotal / totalWeight;
-  });
-  // 0% stays on the baseline and 100% reaches the top of the plot.
+  // Plot raw hourly probabilities on a continuous 0–100% scale.
+  // Every value from 1% through 99% maps proportionally; do not average,
+  // round, bucket, or snap hourly values before plotting.
   const precipPts = hasGraphData
-    ? smoothedProbabilities.map((probability, i) => ({
+    ? points.map((point, i) => ({
         x: ptX(i, n),
-        y: TP + CH - (CH * Math.max(0, Math.min(100, probability))) / 100,
+        y: TP + CH - (CH * Math.max(0, Math.min(100, point.precipProbability))) / 100,
       }))
     : [];
   const noPrecipitationColor = "#d1d5db";
