@@ -259,7 +259,8 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
 }
 
 function wmoConditionLabel(code: number, amount = 0, type: PrecipType = "none"): string {
-  if (type === "rain" && amount > 0) {
+  const isRain = type === "rain" || (type === "none" && ((code >= 51 && code <= 55) || (code >= 61 && code <= 65) || (code >= 80 && code <= 82)));
+  if (isRain && amount > 0) {
     if (amount < 0.1) return "Drizzle";
     if (amount < 0.25) return "Light rain";
     if (amount < 0.5) return "Rain";
