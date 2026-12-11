@@ -397,17 +397,11 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   // Keep the precipitation curve a few pixels above the bottom axis so it
   // never visually merges with the baseline, including at zero-valued endpoints.
   const precipPts = hasGraphData
-    ? points.map((p, i) => ({ x: ptX(i, n), y: Math.max(TP, precipY(p.precip) - 2) }))
-    : [];
-  // Probability is plotted independently from precipitation amount so even
-  // low-chance hours (for example 3%) remain visible when expected amount is 0.
-  const probabilityPts = hasGraphData
     ? points.map((p, i) => ({
         x: ptX(i, n),
-        y: TP + CH - Math.max(7, (Math.max(0, Math.min(100, p.precipProbability)) / 100) * CH),
+        y: p.precip > 0 ? Math.max(TP, precipY(p.precip) - 2) : precipY(0),
       }))
     : [];
-  const hasProbabilityData = points.some((point) => point.precipProbability > 0);
   const noPrecipitationColor = "#d1d5db";
   // Hourly precipitation amount (inches) determines the intensity tier.
   // The tiers are fixed so different selected days remain comparable.
@@ -484,14 +478,16 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       {mode === "precipitation" && hasGraphData && points.map((p, i) => {
         if (i === n - 1) return null;
         const next = points[i + 1];
-        const segmentType: PrecipType = p.precip > 0 ? p.type : next.precip > 0 ? next.type : "none";
+        const segmentType: PrecipType = p.precip > 0 ? p.type : next.precip > 0 ? next.type : p.type !== "none" ? p.type : next.type;
+        const hasProbability = p.precipProbability > 0 || next.precipProbability > 0;
         const { cp1, cp2 } = catmullControlPoints(precipPts, i);
         const segPath = `M ${f(precipPts[i].x)} ${f(precipPts[i].y)} C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(precipPts[i+1].x)} ${f(precipPts[i+1].y)}`;
         const baseline = TP + CH;
         const areaPath = `${segPath} L ${f(precipPts[i + 1].x)} ${f(baseline)} L ${f(precipPts[i].x)} ${f(baseline)} Z`;
         if (p.precip <= 0 && next.precip <= 0) {
           return <path vectorEffect="non-scaling-stroke" key={`pr-dry-${i}`} d={segPath} fill="none"
-            stroke={noPrecipitationColor} strokeWidth="2.4" strokeLinecap="round" clipPath="url(#chart-plot-clip)" />;
+            stroke={hasProbability && segmentType !== "none" ? PRECIP_COLORS[segmentType] : noPrecipitationColor}
+            strokeWidth="2.4" strokeLinecap="round" clipPath="url(#chart-plot-clip)" />;
         }
         return (
           <g key={`pr-${i}`} clipPath="url(#chart-plot-clip)">
@@ -532,26 +528,6 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         return <text key={label} x={LP - 5} y={y} textAnchor="end"
           fontSize="6.5" fill="#cbd5e1" opacity="0.9">{label}</text>;
       })}
-
-      {/* Hourly precipitation probability — independent of the amount curve. */}
-      {hasGraphData && hasProbabilityData && (
-        <g clipPath="url(#chart-plot-clip)">
-          <path vectorEffect="non-scaling-stroke"
-            d={smoothPath(probabilityPts)}
-            fill="none" stroke="#fbbf24" strokeWidth="2"
-            strokeDasharray="4,3" strokeLinecap="round" opacity="0.98" />
-          {probabilityPts.map((point, i) => points[i].precipProbability > 0 ? (
-            <circle key={`probability-${i}`} cx={point.x} cy={point.y}
-              r="2.3" fill="#fbbf24" stroke="#172033" strokeWidth="0.8" />
-          ) : null)}
-        </g>
-      )}
-      {hasGraphData && hasProbabilityData && (
-        <text x={LP + CW - 2} y={TP + 8} textAnchor="end"
-          fontSize="7" fontWeight="700" fill="#fbbf24">
-          Chance of precipitation
-        </text>
-      )}
 
       {/* Temperature — dark halo plus per-segment cool-to-warm colors.
           The halo keeps this line distinct where it crosses precipitation. */}
@@ -599,21 +575,14 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         <g pointerEvents="none"
           transform={`translate(${ptX(Math.min(selectedHourIndex, n - 1), n)} 0)`}
           style={{ transition: "transform 90ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
-          <line x1="0" y1={TP - 2} x2="0" y2={TP + CH + 2}
-            stroke="#f8fafc" strokeWidth="1.6" strokeDasharray="3,2" opacity="0.98" />
+          <line x1="0" y1={TP} x2="0" y2={TP + CH}
+            stroke={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : noPrecipitationColor}
+            strokeWidth="1.8" strokeDasharray="3,2" opacity="0.98" />
           <circle cx="0"
-            cy={mode === "intensity" ? TP + CH - Math.max(2, CH * Math.min((selectedHour?.precip ?? 0) / 0.4, 1)) : (tempPts[selectedHourIndex]?.y ?? TP + CH / 2)}
-            r="4.5" fill="#f8fafc" stroke="#0b1628" strokeWidth="1.5" />
-          {hasProbabilityData && (selectedHour?.precipProbability ?? 0) > 0 && (
-            <>
-              <circle cx="0" cy={probabilityPts[selectedHourIndex]?.y ?? TP + CH - 7}
-                r="4" fill="#fbbf24" stroke="#172033" strokeWidth="1.2" />
-              <text x="6" y={(probabilityPts[selectedHourIndex]?.y ?? TP + CH - 7) - 7}
-                fontSize="8" fontWeight="700" fill="#fbbf24">
-                {Math.round(selectedHour?.precipProbability ?? 0)}%
-              </text>
-            </>
-          )}
+            cy={mode === "intensity" ? Math.max(TP, Math.min(TP + CH, TP + CH - Math.max(0, CH * Math.min((selectedHour?.precip ?? 0) / 0.4, 1)))) : Math.max(TP, Math.min(TP + CH, tempPts[selectedHourIndex]?.y ?? TP + CH / 2))}
+            r="4.5"
+            fill={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : noPrecipitationColor}
+            stroke="#0b1628" strokeWidth="1.5" />
         </g>
       )}
       {hasGraphData && <rect x={LP} y={TP} width={CW} height={CH}
