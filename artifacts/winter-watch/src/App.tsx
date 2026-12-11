@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, type PointerEvent as ReactPointerEvent } from "react";
 
 const DEFAULT_LOCATION: LocationChoice = {
   name: "Wake Forest",
@@ -256,6 +256,19 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   return { days, lastUpdated: new Date() };
 }
 
+function wmoConditionLabel(code: number): string {
+  if (code === 0) return "Clear";
+  if (code === 1 || code === 2) return "Partly cloudy";
+  if (code === 3) return "Cloudy";
+  if (code === 45 || code === 48) return "Fog";
+  if (code >= 51 && code <= 55) return "Drizzle";
+  if ([56, 57, 66, 67].includes(code)) return "Freezing precipitation";
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return "Rain";
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "Snow";
+  if (code >= 95) return "Thunderstorms";
+  return "No precipitation";
+}
+
 function wmoToPrecipType(code: number, temp: number): PrecipType {
   if ([0,1,2,3].includes(code)) return "none";
   if ([56, 57, 66, 67].includes(code)) return "ice";
@@ -352,7 +365,15 @@ function temperatureColor(temp: number): string {
 function f(n: number) { return n.toFixed(2); }
 
 // ── Weather Chart ─────────────────────────────────────────────────────────────
-function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }) {
+function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[]; mode: ChartMode; dailyProbability: number }) {
+  const [selectedHourIndex, setSelectedHourIndex] = useState(0);
+  const selectedHour = points[Math.min(selectedHourIndex, Math.max(0, points.length - 1))];
+  const selectHourFromPointer = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const viewX = ((event.clientX - bounds.left) / bounds.width) * VW;
+    const ratio = Math.max(0, Math.min(1, (viewX - LP) / CW));
+    setSelectedHourIndex(Math.round(ratio * Math.max(0, points.length - 1)));
+  };
   const n = points.length;
   const hasGraphData = n >= 2;
 
@@ -397,6 +418,25 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
   const xAxisTicks = [0, 4, 8, 12, 16, 20].filter((i) => i < n);
 
   return (
+    <div className="w-full">
+      {selectedHour && (
+        <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
+          <div className="min-w-0">
+            <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
+            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
+          </div>
+          <div className="shrink-0 text-right">
+            {mode === "intensity" ? (
+              <>
+                <p className="text-sm font-semibold">{intensityFor(selectedHour.precip)?.label ?? "None"}</p>
+                <p className="text-[10px] text-slate-300">Precipitation intensity</p>
+              </>
+            ) : dailyProbability >= 10 ? (
+              <p className="text-sm font-semibold">Precipitation chance {Math.round(dailyProbability)}%</p>
+            ) : null}
+          </div>
+        </div>
+      )}
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
       <defs>
         <clipPath id="chart-plot-clip">
@@ -523,6 +563,22 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
         </>
       )}
 
+      {hasGraphData && (
+        <g pointerEvents="none">
+          <line x1={ptX(Math.min(selectedHourIndex, n - 1), n)} y1={TP - 2}
+            x2={ptX(Math.min(selectedHourIndex, n - 1), n)} y2={TP + CH + 2}
+            stroke="#f8fafc" strokeWidth="1.4" strokeDasharray="3,2" opacity="0.95" />
+          <circle cx={ptX(Math.min(selectedHourIndex, n - 1), n)}
+            cy={mode === "intensity" ? TP + CH - Math.max(2, CH * Math.min((selectedHour?.precip ?? 0) / 0.4, 1)) : (tempPts[selectedHourIndex]?.y ?? TP + CH / 2)}
+            r="4" fill="#f8fafc" stroke="#0b1628" strokeWidth="1.5" />
+        </g>
+      )}
+      {hasGraphData && <rect x={LP} y={TP} width={CW} height={CH}
+        fill="transparent" style={{ cursor: "ew-resize", touchAction: "none" }}
+        onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); selectHourFromPointer(event); }}
+        onPointerMove={(event) => { if (event.buttons > 0) selectHourFromPointer(event); }}
+        role="slider" aria-label="Select forecast hour" aria-valuemin={0}
+        aria-valuemax={n - 1} aria-valuenow={selectedHourIndex} />}
       {/* Axes */}
       <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP} x2={LP} y2={TP + CH} stroke="#94a3b8" strokeWidth="1" />
       <line vectorEffect="non-scaling-stroke" x1={LP + CW} y1={TP} x2={LP + CW} y2={TP + CH} stroke="#94a3b8" strokeWidth="1" />
@@ -530,6 +586,7 @@ function WeatherChart({ points, mode }: { points: HourPoint[]; mode: ChartMode }
       <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP + CH} x2={LP + CW} y2={TP + CH} stroke="#94a3b8" strokeWidth="1" />
       <line vectorEffect="non-scaling-stroke" x1={LP} y1={TP} x2={LP + CW} y2={TP} stroke="#94a3b8" strokeWidth="1" />
     </svg>
+    </div>
   );
 }
 
@@ -903,7 +960,7 @@ export default function App() {
                             {forecast?.low != null ? `${forecast.low}°` : "—"}
                           </span>
                           <span className="mt-1 text-[11px] font-semibold leading-none">
-                            {Math.round(forecast?.precipProbability ?? 0)}%
+                            {(forecast?.precipProbability ?? 0) >= 10 ? `${Math.round(forecast?.precipProbability ?? 0)}%` : ""}
                           </span>
                         </button>
                       );
@@ -1000,7 +1057,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <WeatherChart points={selectedDay?.points ?? []} mode={chartMode} />
+                <WeatherChart points={selectedDay?.points ?? []} mode={chartMode} dailyProbability={selectedDay?.precipProbability ?? 0} />
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
