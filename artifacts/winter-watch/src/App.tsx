@@ -394,12 +394,12 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const tempPts = hasGraphData
     ? points.map((p, i) => ({ x: ptX(i, n), y: tempY(p.temp, tempMin, tempMax) }))
     : [];
-  // Keep the precipitation curve a few pixels above the bottom axis so it
-  // never visually merges with the baseline, including at zero-valued endpoints.
+  // Zero-amount hours stay exactly on the bottom baseline; only measurable
+  // precipitation is drawn above it.
   const precipPts = hasGraphData
     ? points.map((p, i) => ({
         x: ptX(i, n),
-        y: p.precip > 0 ? Math.max(TP, precipY(p.precip) - 2) : precipY(0),
+        y: p.precip > 0 ? Math.max(TP, precipY(p.precip) - 2) : TP + CH,
       }))
     : [];
   const noPrecipitationColor = "#d1d5db";
@@ -478,8 +478,11 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       {mode === "precipitation" && hasGraphData && points.map((p, i) => {
         if (i === n - 1) return null;
         const next = points[i + 1];
-        const segmentType: PrecipType = p.precip > 0 ? p.type : next.precip > 0 ? next.type : p.type !== "none" ? p.type : next.type;
         const hasProbability = p.precipProbability > 0 || next.precipProbability > 0;
+        const knownSegmentType = p.precip > 0 ? p.type : next.precip > 0 ? next.type : p.type !== "none" ? p.type : next.type;
+        // A rain probability can exist while the hourly weather code is clear.
+        // In that probability-only case, use the rain color rather than grey.
+        const segmentType: PrecipType = knownSegmentType !== "none" ? knownSegmentType : hasProbability ? "rain" : "none";
         const { cp1, cp2 } = catmullControlPoints(precipPts, i);
         const segPath = `M ${f(precipPts[i].x)} ${f(precipPts[i].y)} C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(precipPts[i+1].x)} ${f(precipPts[i+1].y)}`;
         const baseline = TP + CH;
@@ -572,16 +575,16 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       )}
 
       {hasGraphData && isScrubbing && (
-        <g pointerEvents="none"
+        <g pointerEvents="none" clipPath="url(#chart-plot-clip)"
           transform={`translate(${ptX(Math.min(selectedHourIndex, n - 1), n)} 0)`}
           style={{ transition: "transform 90ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
           <line x1="0" y1={TP} x2="0" y2={TP + CH}
-            stroke={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : noPrecipitationColor}
-            strokeWidth="1.8" strokeDasharray="3,2" opacity="0.98" />
+            stroke={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : selectedHour && selectedHour.precipProbability > 0 ? PRECIP_COLORS.rain : noPrecipitationColor}
+            strokeWidth="1.2" opacity="1" />
           <circle cx="0"
             cy={mode === "intensity" ? Math.max(TP, Math.min(TP + CH, TP + CH - Math.max(0, CH * Math.min((selectedHour?.precip ?? 0) / 0.4, 1)))) : Math.max(TP, Math.min(TP + CH, tempPts[selectedHourIndex]?.y ?? TP + CH / 2))}
             r="4.5"
-            fill={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : noPrecipitationColor}
+            fill={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : selectedHour && selectedHour.precipProbability > 0 ? PRECIP_COLORS.rain : noPrecipitationColor}
             stroke="#0b1628" strokeWidth="1.5" />
         </g>
       )}
