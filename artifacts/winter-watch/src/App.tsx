@@ -214,29 +214,30 @@ function interpolateRepeatedProbabilitySteps(values: number[]): number[] {
 
   const runs: Array<{ start: number; end: number; value: number; center: number }> = [];
   for (let i = 0; i < values.length;) {
-    const value = Math.max(0, Math.min(100, Number.isFinite(values[i]) ? values[i] : 0));
+    const raw = values[i];
+    const value = Math.max(0, Math.min(100, Number.isFinite(raw) ? raw : 0));
     let end = i;
-    while (end + 1 < values.length && values[end + 1] === values[i]) end++;
+    while (end + 1 < values.length && values[end + 1] === raw) end++;
     runs.push({ start: i, end, value, center: (i + end) / 2 });
     i = end + 1;
   }
 
   if (runs.length < 2 || !runs.some((run) => run.end > run.start)) return values;
 
-  const result = values.slice();
+  const result = values.map((value) => Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0)));
   for (let r = 0; r < runs.length - 1; r++) {
     const left = runs[r];
     const right = runs[r + 1];
     if (left.value === right.value) continue;
 
-    // Fill only the repeated portion of the left run, using the next run's
-    // midpoint as the next model estimate. The first sample in a run anchors
-    // its original value; subsequent repeated hours gain intermediate values.
-    const from = left.start;
+    // Repeated hourly values represent one multi-hour model estimate.
+    // Anchor that estimate at the run's midpoint, then interpolate toward
+    // the next run's midpoint. This avoids shifting the estimate earlier.
+    const from = left.center;
     const to = right.center;
     const span = to - from;
     if (span <= 0) continue;
-    for (let i = left.start + 1; i <= left.end; i++) {
+    for (let i = Math.ceil(from); i <= Math.floor(to); i++) {
       const fraction = (i - from) / span;
       result[i] = Math.round(Math.max(0, Math.min(100, left.value + (right.value - left.value) * fraction)));
     }
