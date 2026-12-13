@@ -151,14 +151,14 @@ function createDayForecast(key: string, points: HourPoint[]): DayForecast {
   };
 }
 
-function WeatherIcon({ code }: { code: number }) {
+function WeatherIcon({ code, showRain = false }: { code: number; showRain?: boolean }) {
   const clear = code === 0;
   const partlyCloudy = code === 1 || code === 2;
   const cloudy = code === 3;
   const fog = code === 45 || code === 48;
   const snow = (code >= 71 && code <= 77) || code === 85 || code === 86;
   const thunder = code >= 95;
-  const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
+  const rain = showRain || (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
   return (
     <svg viewBox="0 0 48 48" width="34" height="34" fill="none" aria-hidden="true" className="drop-shadow-sm">
       {(clear || partlyCloudy) && <g transform={clear ? "translate(7 8)" : undefined}>
@@ -209,6 +209,12 @@ function getMetricStats(day: DayForecast | null, selection: PrecipSelection) {
  * Original values remain unchanged when they are already hourly-varying or
  * when the whole series is constant. Interpolated values are clamped to 0–100.
  */
+function normalizeProbabilityToFive(value: number): number {
+  const bounded = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  if (bounded <= 4) return 0;
+  return Math.min(100, Math.round(bounded / 5) * 5);
+}
+
 function interpolateRepeatedProbabilitySteps(values: number[]): number[] {
   if (values.length < 3) return values;
 
@@ -265,7 +271,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const temps: number[]  = json.hourly?.temperature_2m ?? [];
   const codes: number[]  = json.hourly?.weather_code ?? [];
   const rawProbabilities: number[] = json.hourly?.precipitation_probability ?? [];
-  const probabilities = interpolateRepeatedProbabilitySteps(rawProbabilities);
+  const probabilities = interpolateRepeatedProbabilitySteps(rawProbabilities).map(normalizeProbabilityToFive);
 
   const now = new Date();
   const dayKeys = new Set(getDayOptions(todayKey).map((day) => day.key));
@@ -454,9 +460,9 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const tempPts = hasGraphData
     ? points.map((p, i) => ({ x: ptX(i, n), y: tempY(p.temp, tempMin, tempMax) }))
     : [];
-  // Plot raw hourly probabilities on a continuous 0–100% scale.
-  // Every value from 1% through 99% maps proportionally; do not average,
-  // round, bucket, or snap hourly values before plotting.
+  // Plot hourly precipitation probability in 5-percentage-point increments.
+  // Values at or below 4% are treated as 0%; all other values round to the
+  // nearest 5% so the graph and selected-hour data card always agree.
   const precipPts = hasGraphData
     ? points.map((point, i) => ({
         x: ptX(i, n),
@@ -1044,7 +1050,7 @@ export default function App() {
                           </span>
                           <span className="text-[10px] leading-none opacity-75">{date.getDate()}</span>
                           <span className="my-1 text-[25px] leading-none" aria-hidden="true">
-                            {forecast ? <WeatherIcon code={forecast.weatherCode} /> : "—"}
+                            {forecast ? <WeatherIcon code={forecast.weatherCode} showRain={(forecast.precipProbability ?? 0) > 30} /> : "—"}
                           </span>
                           <span className="text-sm font-bold leading-none">
                             {forecast?.high != null ? `${forecast.high}°` : "—"}
