@@ -298,7 +298,8 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
       precip: inches,
       type,
       weatherCode: codes[i] ?? 0,
-      precipProbability: probabilities[i] ?? 0,
+      // Only show a chance when this hour has a nonzero precipitation amount.
+      precipProbability: inches > 0 ? (probabilities[i] ?? 0) : 0,
       isPast,
     });
     groupedPoints.set(key, points);
