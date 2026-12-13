@@ -557,8 +557,9 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         // A rain probability can exist while the hourly weather code is clear.
         // In that probability-only case, use the rain color rather than grey.
         const segmentType: PrecipType = knownSegmentType !== "none" ? knownSegmentType : hasProbability ? "rain" : "none";
-        const { cp1, cp2 } = catmullControlPoints(precipPts, i);
-        const segPath = `M ${f(precipPts[i].x)} ${f(precipPts[i].y)} C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(precipPts[i+1].x)} ${f(precipPts[i+1].y)}`;
+        // Keep precipitation-chance changes angular: connect each hourly value
+        // with a straight diagonal segment and preserve a sharp corner at every hour.
+        const segPath = `M ${f(precipPts[i].x)} ${f(precipPts[i].y)} L ${f(precipPts[i+1].x)} ${f(precipPts[i+1].y)}`;
         const baseline = TP + CH;
         const areaPath = `${segPath} L ${f(precipPts[i + 1].x)} ${f(baseline)} L ${f(precipPts[i].x)} ${f(baseline)} Z`;
         if (p.precip <= 0 && next.precip <= 0) {
