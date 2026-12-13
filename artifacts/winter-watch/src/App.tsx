@@ -565,14 +565,14 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         if (p.precip <= 0 && next.precip <= 0) {
           return <path vectorEffect="non-scaling-stroke" key={`pr-dry-${i}`} d={segPath} fill="none"
             stroke={hasProbability && segmentType !== "none" ? PRECIP_COLORS[segmentType] : noPrecipitationColor}
-            strokeWidth="2.4" strokeLinecap="round" clipPath="url(#chart-plot-clip)" />;
+            strokeWidth="2.4" strokeLinecap="butt" strokeLinejoin="miter" clipPath="url(#chart-plot-clip)" />;
         }
         return (
           <g key={`pr-${i}`} clipPath="url(#chart-plot-clip)">
             <path d={areaPath} fill={PRECIP_COLORS[segmentType]} opacity="0.16" />
             <path vectorEffect="non-scaling-stroke" d={segPath} fill="none"
               stroke={PRECIP_COLORS[segmentType]}
-              strokeWidth="2.4" strokeLinecap="round" />
+              strokeWidth="2.4" strokeLinecap="butt" strokeLinejoin="miter" />
           </g>
         );
       })}
