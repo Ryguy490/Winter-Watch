@@ -1489,7 +1489,7 @@ function CurrentConditions({
   conditions: CurrentConditionsData | null;
   precipitation: PrecipitationQuarterHour[];
 }) {
-  const chartPrecipitation = precipitation.slice(0, 4).map((point, index) =>
+  const chartPrecipitation = precipitation.slice(0, 12).map((point, index) =>
     index === 0 && (conditions?.currentPrecipitationRate ?? 0) > 0
       ? { ...point, rateInchesPerHour: conditions!.currentPrecipitationRate,
           type: point.type === "none" ? "rain" as PrecipType : point.type }
@@ -1548,16 +1548,16 @@ function CurrentConditions({
       {hasPrecipitationSoon && (
         <div className="mt-4 border-t border-white/15 pt-3">
           <p className="mb-1 text-sm font-semibold text-white">{outlookMessage}</p>
-          <p className="mb-3 text-[10px] text-slate-400">Next-hour precipitation forecast</p>
-          <div className="flex h-20 items-end gap-1.5" role="img"
-            aria-label={`${precipitationName} intensity forecast over the next hour in four 15-minute intervals`}>
+          <p className="mb-3 text-[10px] text-slate-400">Next 3 hours · 15-minute intervals</p>
+          <div className="flex h-20 items-end justify-between gap-0" role="img"
+            aria-label={`${precipitationName} intensity forecast over the next three hours in twelve 15-minute intervals`}>
             {chartPrecipitation.map((point, index) => {
               const active = point.rateInchesPerHour > 0;
               const height = Math.max(5, Math.min(100, point.rateInchesPerHour / 1.2 * 100));
               const typeColor = PRECIP_COLORS[point.type];
               return (
                 <div key={point.time.getTime() + "-" + index}
-                  className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+                  className="flex h-full w-[5px] shrink-0 flex-col items-center justify-end">
                   <div className="w-full rounded-full transition-[height] duration-500 ease-out"
                     title={formatTime(point.time) + " · " + (active ? intensityLabel(point.rateInchesPerHour) : "No precipitation")}
                     style={{
@@ -1571,7 +1571,7 @@ function CurrentConditions({
             })}
           </div>
           <div className="mt-2 flex justify-between text-[10px] text-slate-400">
-            <span>Now</span><span>15 min</span><span>30 min</span><span>45 min</span><span>1 hr</span>
+            <span>Now</span><span>30 min</span><span>1 hr</span><span>1 hr 30</span><span>2 hr</span><span>2 hr 30</span><span>3 hr</span>
           </div>
         </div>
       )}
