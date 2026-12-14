@@ -566,8 +566,11 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
 
       {/* Horizontal grid lines */}
       {mode === "intensity" ? (
-        Array.from({ length: 5 }, (_, index) => {
-          const y = TP + (index * CH / 4) + (CH / 8 - 1.25);
+        Array.from({ length: 4 }, (_, index) => {
+          // Keep the Light guide at its current height and distribute the
+          // remaining guides evenly upward so Extreme returns to the top.
+          const lightY = TP + (CH * 7 / 8) - 1.25;
+          const y = TP + (index * (lightY - TP) / 3);
           return <line vectorEffect="non-scaling-stroke" key={`intensity-grid-${index}`}
             x1={LP} y1={y} x2={LP + CW} y2={y}
             stroke="#1e3a5f" strokeWidth="0.75" strokeDasharray="4,4" />;
@@ -640,7 +643,8 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         </text>
       )}
       {mode === "intensity" && ["Extreme", "Heavy", "Medium", "Light"].map((label, index) => {
-        const y = TP + (index * CH / 4) + 2.5 + (CH / 8 - 1.25);
+        const lightY = TP + (CH * 7 / 8) + 1.25;
+        const y = TP + 2.5 + (index * (lightY - TP - 2.5) / 3);
         return <text key={label} x={LP - 5} y={y} textAnchor="end"
           fontSize="6.5" fill="#cbd5e1" opacity="0.9">{label}</text>;
       })}
