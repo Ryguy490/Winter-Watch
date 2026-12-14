@@ -114,6 +114,56 @@ function getDayOptions(todayKey: string): DayOption[] {
   });
 }
 
+/**
+ * Estimate the chance of measurable precipitation at any point during the day.
+ * Consecutive positive-probability hours are grouped into one weather event,
+ * because adjacent forecast hours are correlated rather than independent.
+ * Within each event, duration adds a diminishing probability increase.
+ * Separate event windows are then combined as distinct opportunities.
+ */
+function estimateDailyPrecipitationProbability(points: HourPoint[]): number {
+  if (points.length === 0) return 0;
+
+  const isCompletedDay = points.every((point) => point.isPast);
+  const didPrecipitate = points.some((point) => point.precip > 0);
+  if (isCompletedDay) return didPrecipitate ? 100 : 0;
+  if (points.some((point) => point.isPast && point.precip > 0)) return 100;
+
+  let probabilityOfNoRain = 1;
+  let index = 0;
+
+  while (index < points.length) {
+    if (points[index].isPast || points[index].precipProbability <= 0) {
+      index++;
+      continue;
+    }
+
+    let eventLength = 0;
+    let eventPeakProbability = 0;
+    while (
+      index < points.length &&
+      !points[index].isPast &&
+      points[index].precipProbability > 0
+    ) {
+      eventLength++;
+      eventPeakProbability = Math.max(eventPeakProbability, points[index].precipProbability);
+      index++;
+    }
+
+    // Each additional consecutive hour contributes only one-third of a
+    // fully independent opportunity. Four hours therefore count as two
+    // effective opportunities: 40% becomes approximately 64%, not 87%.
+    const effectiveOpportunities = 1 + Math.min(2, (eventLength - 1) / 3);
+    const eventProbability = 1 - Math.pow(
+      1 - eventPeakProbability / 100,
+      effectiveOpportunities,
+    );
+    probabilityOfNoRain *= 1 - eventProbability;
+  }
+
+  return normalizeProbabilityToFive((1 - probabilityOfNoRain) * 100);
+}
+
 function createDayForecast(key: string, points: HourPoint[]): DayForecast {
   const totals: PrecipTotals = { rain: 0, mixed: 0, snow: 0, ice: 0, total: 0 };
   const temperatures = points.map((point) => point.temp);
@@ -148,7 +198,7 @@ function createDayForecast(key: string, points: HourPoint[]): DayForecast {
     high: temperatures.length ? Math.round(Math.max(...temperatures)) : null,
     low: temperatures.length ? Math.round(Math.min(...temperatures)) : null,
     weatherCode,
-    precipProbability: isCompletedDay ? (didPrecipitate ? 100 : 0) : points.length ? Math.max(...points.map((point) => point.precipProbability)) : 0,
+    precipProbability: estimateDailyPrecipitationProbability(points),
   };
 }
 
@@ -320,6 +370,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
         inches,
         codes[i] ?? 0,
         type,
+        isPast,
       ),
       isPast,
     });
@@ -346,12 +397,14 @@ function wmoConditionLabel(code: number, isDaylight = true): string {
 }
 
 function enforceHourlyPrecipitationChance(
-  probability: number,
-  amount: number,
+  probability: number,  amount: number,
   code: number,
   type: PrecipType,
+  isPast: boolean,
 ): number {
   if (!(amount > 0)) return 0;
+  // Once an hour has passed, any recorded precipitation means it did rain.
+  if (isPast) return 100;
   return normalizeProbabilityToFive(probability);
 }
 
@@ -505,14 +558,28 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       }))
     : [];
   const noPrecipitationColor = "#d1d5db";
-  // Hourly precipitation amount (inches) determines the intensity tier.
-  // The tiers are fixed so different selected days remain comparable.
+  // Classify intensity by hourly precipitation rate (inches/hour).
+  // Extreme is reserved for exceptional cloudburst-level rates, not an ordinary
+  // wet day with a moderate daily total.
   const intensityFor = (amount: number): { label: string } | null => {
     if (amount <= 0) return null;
-    if (amount > 0.3) return { label: "Extreme" };
-    if (amount > 0.15) return { label: "Heavy" };
-    if (amount > 0.05) return { label: "Medium" };
+    if (amount > 1.0) return { label: "Extreme" };
+    if (amount > 0.3) return { label: "Heavy" };
+    if (amount > 0.1) return { label: "Medium" };
     return { label: "Light" };
+  };
+
+  // Scale intensity colors relative to the strongest hourly rate on this day.
+  // This guarantees the day's peak reaches pink, even when the forecast peak
+  // is modest and would otherwise remain blue under fixed absolute thresholds.
+  const peakHourlyPrecip = Math.max(0, ...points.map((point) => point.precip));
+  const intensityColor = (amount: number): string => {
+    if (amount <= 0 || peakHourlyPrecip <= 0) return "#60a5fa";
+    const relativeIntensity = amount / peakHourlyPrecip;
+    if (relativeIntensity >= 0.85) return "#ec4899";
+    if (relativeIntensity >= 0.6) return "#d946ef";
+    if (relativeIntensity >= 0.3) return "#a78bfa";
+    return "#60a5fa";
   };
 
   const lastPastIdx = points.reduce((acc, p, i) => (p.isPast ? i : acc), -1);
@@ -527,27 +594,24 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
 
   return (
     <div className="relative w-full">
-      {selectedHour && mode === "intensity" && (
-        <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
-          <div className="min-w-0">
-            <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.isDaylight)} · {Math.round(selectedHour.temp)}°</p>
-          </div>
-          <div className="shrink-0 text-right">
-            <p className="text-sm font-semibold">This hour: {Math.round(selectedHour.precipProbability)}%</p>
-            <p className="text-[10px] text-slate-300">Daily chance: {Math.round(dailyProbability)}%</p>
-          </div>
-        </div>
-      )}
       <div className="hourly-weather-chart-wrap">
-        {selectedHour && mode === "precipitation" && isScrubbing && (
+        {selectedHour && isScrubbing && (
           <div
-            className="pointer-events-none absolute top-0 z-10 min-w-[88px] -translate-x-1/2 rounded-lg border border-white/25 bg-slate-400/20 px-2.5 py-1.5 text-center text-white shadow-lg backdrop-blur-sm"
+            className="pointer-events-none absolute top-0 z-10 min-w-[104px] -translate-x-1/2 rounded-lg border border-white/25 bg-slate-400/20 px-2.5 py-1.5 text-center text-white shadow-lg backdrop-blur-sm"
             style={{ left: `${(ptX(Math.min(selectedHourIndex, n - 1), n) / VW) * 100}%` }}
           >
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
-            <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
-            <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
+            {mode === "intensity" ? (
+              <>
+                <p className="text-sm font-semibold leading-tight">{intensityFor(selectedHour.precip)?.label ?? "No precipitation"}</p>
+                <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{Math.round(selectedHour.temp)}° · {Math.round(selectedHour.precipProbability)}%</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
+                <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.isDaylight)} · {Math.round(selectedHour.temp)}°</p>
+              </>
+            )}
           </div>
         )}
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
@@ -555,6 +619,11 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         <clipPath id="chart-plot-clip">
           <rect x={LP} y={TP} width={CW} height={CH} />
         </clipPath>
+        <linearGradient id="temperature-gradient" gradientUnits="userSpaceOnUse" x1={LP} y1="0" x2={LP + CW} y2="0">
+          {points.map((point, index) => (
+            <stop key={`temperature-stop-${index}`} offset={`${(index / Math.max(1, points.length - 1)) * 100}%`} stopColor={temperatureColor(point.temp)} />
+          ))}
+        </linearGradient>
         <pattern id="no-graph-hatch" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
           <line vectorEffect="non-scaling-stroke" x1="0" y1="0" x2="0" y2="10" stroke="#9ca3af" strokeWidth="2" opacity="0.42" />
         </pattern>
@@ -567,7 +636,17 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       )}
 
       {/* Horizontal grid lines */}
-      {tempTicks.map((t) => (
+      {mode === "intensity" ? (
+        Array.from({ length: 4 }, (_, index) => {
+          // Keep the Light guide at its current height and distribute the
+          // remaining guides evenly upward so Extreme returns to the top.
+          const lightY = TP + (CH * 7 / 8) - 1.25;
+          const y = TP + (index * (lightY - TP) / 3);
+          return <line vectorEffect="non-scaling-stroke" key={`intensity-grid-${index}`}
+            x1={LP} y1={y} x2={LP + CW} y2={y}
+            stroke="#1e3a5f" strokeWidth="0.75" strokeDasharray="4,4" />;
+        })
+      ) : tempTicks.map((t) => (
         <line vectorEffect="non-scaling-stroke" key={t} x1={LP} y1={tempY(t, tempMin, tempMax)} x2={LP + CW} y2={tempY(t, tempMin, tempMax)}
           stroke="#1e3a5f" strokeWidth="0.75" strokeDasharray="4,4" />
       ))}
@@ -593,19 +672,25 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         // Keep precipitation-chance changes angular: connect each hourly value
         // with a straight diagonal segment and preserve a sharp corner at every hour.
         const segPath = `M ${f(precipPts[i].x)} ${f(precipPts[i].y)} L ${f(precipPts[i+1].x)} ${f(precipPts[i+1].y)}`;
+        const isHistoricalSegment = p.isPast && next.isPast;
         const baseline = TP + CH;
         const areaPath = `${segPath} L ${f(precipPts[i + 1].x)} ${f(baseline)} L ${f(precipPts[i].x)} ${f(baseline)} Z`;
         if (p.precip <= 0 && next.precip <= 0) {
           return <path vectorEffect="non-scaling-stroke" key={`pr-dry-${i}`} d={segPath} fill="none"
             stroke={hasProbability && segmentType !== "none" ? PRECIP_COLORS[segmentType] : noPrecipitationColor}
-            strokeWidth="2.4" strokeLinecap="butt" strokeLinejoin="miter" clipPath="url(#chart-plot-clip)" />;
+            strokeWidth="2.4" strokeLinecap={isHistoricalSegment ? "round" : "butt"}
+            strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "7 5" : undefined}
+            opacity={isHistoricalSegment ? 0.75 : 1}
+            clipPath="url(#chart-plot-clip)" />;
         }
         return (
           <g key={`pr-${i}`} clipPath="url(#chart-plot-clip)">
             <path d={areaPath} fill={PRECIP_COLORS[segmentType]} opacity="0.16" />
             <path vectorEffect="non-scaling-stroke" d={segPath} fill="none"
               stroke={PRECIP_COLORS[segmentType]}
-              strokeWidth="2.4" strokeLinecap="butt" strokeLinejoin="miter" />
+              strokeWidth="2.4" strokeLinecap={isHistoricalSegment ? "round" : "butt"}
+              strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "7 5" : undefined}
+              opacity={isHistoricalSegment ? 0.75 : 1} />
           </g>
         );
       })}
@@ -615,7 +700,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         if (!intensity) return null;
         // Scale bar height continuously with hourly precipitation amount.
         // The label tiers remain separate so the graph keeps its Light–Extreme guide.
-        const barHeight = Math.max(2, CH * Math.min(point.precip / 0.4, 1));
+        const barHeight = Math.max(2, CH * Math.min(point.precip / 1.0, 1));
         const hourlySpacing = CW / (n - 1);
         const barWidth = Math.min(8, hourlySpacing * 0.68);
         // Keep every hour equally spaced while leaving half a bar-width at each edge.
@@ -624,7 +709,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         return <rect key={`intensity-${i}`}
           x={barCenterX - barWidth / 2} y={TP + CH - barHeight}
           width={barWidth} height={barHeight} rx="1.2"
-          fill={PRECIP_COLORS[point.type]} opacity="0.95" />;
+          fill={intensityColor(point.precip)} opacity="0.95" />;
         })}
       </g>}
       {mode === "intensity" && hasGraphData && points.every((point) => point.precip <= 0) && (
@@ -635,23 +720,75 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         </text>
       )}
       {mode === "intensity" && ["Extreme", "Heavy", "Medium", "Light"].map((label, index) => {
-        const y = TP + (index * CH / 4) + 2.5;
+        const lightY = TP + (CH * 7 / 8) + 1.25;
+        const y = TP + 2.5 + (index * (lightY - TP - 2.5) / 3);
         return <text key={label} x={LP - 5} y={y} textAnchor="end"
           fontSize="6.5" fill="#cbd5e1" opacity="0.9">{label}</text>;
       })}
 
-      {/* Temperature — dark halo plus per-segment cool-to-warm colors.
-          The halo keeps this line distinct where it crosses precipitation. */}
-      {mode === "precipitation" && hasGraphData && <path vectorEffect="non-scaling-stroke" d={smoothPath(tempPts)}
-        fill="none" stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" opacity="0.95" />}
-      {mode === "precipitation" && hasGraphData && points.map((point, i) => {
-        if (i === n - 1) return null;
-        const { cp1, cp2 } = catmullControlPoints(tempPts, i);
-        const segmentPath = `M ${f(tempPts[i].x)} ${f(tempPts[i].y)} C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(tempPts[i + 1].x)} ${f(tempPts[i + 1].y)}`;
-        return <path vectorEffect="non-scaling-stroke" key={`temp-${i}`} d={segmentPath} fill="none"
-          stroke={temperatureColor((point.temp + points[i + 1].temp) / 2)}
-          strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round" />;
-      })}
+      {/* Temperature line: draw the solid future section first, then the historical
+          dashed section on top. Rounded dash caps remain visible at the transition. */}
+      {mode === "precipitation" && hasGraphData && (() => {
+        const buildTemperaturePath = (startIndex: number, endIndex: number) => {
+          if (endIndex <= startIndex) return "";
+          let path = `M ${f(tempPts[startIndex].x)} ${f(tempPts[startIndex].y)}`;
+          for (let i = startIndex; i < endIndex; i++) {
+            const { cp1, cp2 } = catmullControlPoints(tempPts, i);
+            path += ` C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(tempPts[i + 1].x)} ${f(tempPts[i + 1].y)}`;
+          }
+          return path;
+        };
+        const historicalEnd = lastPastIdx;
+        const historicalPath = historicalEnd >= 1 ? buildTemperaturePath(0, historicalEnd) : "";
+        const futureStart = Math.max(0, historicalEnd);
+        let futurePath = "";
+        if (futureStart < n - 1) {
+          const { cp1, cp2 } = catmullControlPoints(tempPts, futureStart);
+          const p0 = tempPts[futureStart];
+          const p3 = tempPts[futureStart + 1];
+          // Leave a small clear gap after the rounded historical dash cap.
+          // This prevents the future stroke from covering the cap at the join.
+          const t = Math.min(0.35, 2.5 / Math.max(1, p3.x - p0.x));
+          const mix = (a: { x: number; y: number }, b: { x: number; y: number }, ratio: number) => ({
+            x: a.x + (b.x - a.x) * ratio,
+            y: a.y + (b.y - a.y) * ratio,
+          });
+          const a = mix(p0, cp1, t);
+          const b = mix(cp1, cp2, t);
+          const c = mix(cp2, p3, t);
+          const d = mix(a, b, t);
+          const e = mix(b, c, t);
+          const start = mix(d, e, t);
+          futurePath = `M ${f(start.x)} ${f(start.y)} C ${f(e.x)} ${f(e.y)}, ${f(c.x)} ${f(c.y)}, ${f(p3.x)} ${f(p3.y)}`;
+          for (let i = futureStart + 1; i < n - 1; i++) {
+            const controls = catmullControlPoints(tempPts, i);
+            futurePath += ` C ${f(controls.cp1.x)} ${f(controls.cp1.y)}, ${f(controls.cp2.x)} ${f(controls.cp2.y)}, ${f(tempPts[i + 1].x)} ${f(tempPts[i + 1].y)}`;
+          }
+        }
+        return (
+          <>
+            {futurePath && (
+              <g>
+                <path vectorEffect="non-scaling-stroke" d={futurePath} fill="none"
+                  stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="butt" opacity="0.95" />
+                <path vectorEffect="non-scaling-stroke" d={futurePath} fill="none"
+                  stroke="url(#temperature-gradient)" strokeWidth="2.8"
+                  strokeLinejoin="round" strokeLinecap="butt" />
+              </g>
+            )}
+            {historicalPath && (
+              <g>
+                <path vectorEffect="non-scaling-stroke" d={historicalPath} fill="none"
+                  stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"
+                  strokeDasharray="7 5" opacity="0.75" />
+                <path vectorEffect="non-scaling-stroke" d={historicalPath} fill="none"
+                  stroke="url(#temperature-gradient)" strokeWidth="2.8"
+                  strokeLinejoin="round" strokeLinecap="round" strokeDasharray="7 5" opacity="0.75" />
+              </g>
+            )}
+          </>
+        );
+      })()}
 
       {/* Left Y axis — temperature */}
       {mode === "precipitation" && tempTicks.map((t) => (
@@ -667,8 +804,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           fill="#60a5fa" opacity="0.9">{percent}%</text>
       ))}
 
-      {/* X axis labels */}
-      {hasGraphData && xAxisTicks.map((i) => (
+      {/* X axis labels */}      {hasGraphData && xAxisTicks.map((i) => (
         <text key={`xl-${i}`} x={f(ptX(i, n))} y={VH - 4}
           textAnchor="middle" fontSize="7" fill="#64748b">{points[i].label}</text>
       ))}
@@ -689,12 +825,24 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           transform={`translate(${ptX(Math.min(selectedHourIndex, n - 1), n)} 0)`}
           style={{ transition: "transform 90ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
           <line x1="0" y1={TP} x2="0" y2={TP + CH}
-            stroke={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : selectedHour && selectedHour.precipProbability > 0 ? PRECIP_COLORS.rain : noPrecipitationColor}
+            stroke={mode === "intensity" && selectedHour && selectedHour.precip > 0
+              ? intensityColor(selectedHour.precip)
+              : selectedHour && selectedHour.type !== "none"
+                ? PRECIP_COLORS[selectedHour.type]
+                : selectedHour && selectedHour.precipProbability > 0
+                  ? PRECIP_COLORS.rain
+                  : noPrecipitationColor}
             strokeWidth="1.2" opacity="1" />
           <circle cx="0"
-            cy={mode === "intensity" ? Math.max(TP, Math.min(TP + CH, TP + CH - Math.max(0, CH * Math.min((selectedHour?.precip ?? 0) / 0.4, 1)))) : Math.max(TP, Math.min(TP + CH, tempPts[selectedHourIndex]?.y ?? TP + CH / 2))}
+            cy={mode === "intensity" ? Math.max(TP, Math.min(TP + CH, TP + CH - Math.max(0, CH * Math.min((selectedHour?.precip ?? 0) / 1.0, 1)))) : Math.max(TP, Math.min(TP + CH, tempPts[selectedHourIndex]?.y ?? TP + CH / 2))}
             r="4.5"
-            fill={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : selectedHour && selectedHour.precipProbability > 0 ? PRECIP_COLORS.rain : noPrecipitationColor}
+            fill={mode === "intensity" && selectedHour && selectedHour.precip > 0
+              ? intensityColor(selectedHour.precip)
+              : selectedHour && selectedHour.type !== "none"
+                ? PRECIP_COLORS[selectedHour.type]
+                : selectedHour && selectedHour.precipProbability > 0
+                  ? PRECIP_COLORS.rain
+                  : noPrecipitationColor}
             stroke="#0b1628" strokeWidth="1.5" />
         </g>
       )}
@@ -1017,8 +1165,7 @@ export default function App() {
         {favorites.length > 0 ? (
           <div className="mt-2 flex flex-wrap gap-2">
             {favorites.map((favorite, index) => (
-              <div key={`${favorite.latitude}-${favorite.longitude}-${index}`} className="flex items-center rounded-lg border border-white/22 bg-white/[0.05]">
-                <button type="button" onClick={() => chooseLocation(favorite)}
+              <div key={`${favorite.latitude}-${favorite.longitude}-${index}`} className="flex items-center rounded-lg border border-white/22 bg-white/[0.05]">                <button type="button" onClick={() => chooseLocation(favorite)}
                   className="px-2.5 py-1.5 text-xs text-slate-100 hover:text-white">
                   ★ {favorite.name}, {favorite.region}
                 </button>
