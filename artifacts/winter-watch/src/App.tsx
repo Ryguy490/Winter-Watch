@@ -663,16 +663,6 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   // Scale intensity colors relative to the strongest hourly rate on this day.
   // This guarantees the day's peak reaches pink, even when the forecast peak
   // is modest and would otherwise remain blue under fixed absolute thresholds.
-  const peakHourlyPrecip = Math.max(0, ...points.map((point) => point.precip));
-  const intensityColor = (amount: number): string => {
-    if (amount <= 0 || peakHourlyPrecip <= 0) return "#60a5fa";
-    const relativeIntensity = amount / peakHourlyPrecip;
-    if (relativeIntensity >= 0.85) return "#ec4899";
-    if (relativeIntensity >= 0.6) return "#d946ef";
-    if (relativeIntensity >= 0.3) return "#a78bfa";
-    return "#60a5fa";
-  };
-
   const lastPastIdx = points.reduce((acc, p, i) => (p.isPast ? i : acc), -1);
   const nowX = lastPastIdx >= 0 && lastPastIdx < n - 1
     ? ptX(lastPastIdx + 0.5, n)
@@ -801,7 +791,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         return <rect key={`intensity-${i}`}
           x={barCenterX - barWidth / 2} y={TP + CH - barHeight}
           width={barWidth} height={barHeight} rx="1.2"
-          fill={intensityColor(point.precip)} opacity="0.95" />;
+          fill={PRECIP_COLORS[point.type]} opacity="0.95" />;
         })}
       </g>}
       {mode === "intensity" && hasGraphData && points.every((point) => point.precip <= 0) && (
@@ -917,24 +907,20 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           transform={`translate(${ptX(Math.min(selectedHourIndex, n - 1), n)} 0)`}
           style={{ transition: "transform 90ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
           <line x1="0" y1={TP} x2="0" y2={TP + CH}
-            stroke={mode === "intensity" && selectedHour && selectedHour.precip > 0
-              ? intensityColor(selectedHour.precip)
-              : selectedHour && selectedHour.type !== "none"
-                ? PRECIP_COLORS[selectedHour.type]
-                : selectedHour && selectedHour.precipProbability > 0
-                  ? PRECIP_COLORS.rain
-                  : noPrecipitationColor}
+            stroke={selectedHour && selectedHour.type !== "none"
+              ? PRECIP_COLORS[selectedHour.type]
+              : selectedHour && selectedHour.precipProbability > 0
+                ? PRECIP_COLORS.rain
+                : noPrecipitationColor}
             strokeWidth="1.2" opacity="1" />
           <circle cx="0"
             cy={mode === "intensity" ? Math.max(TP, Math.min(TP + CH, TP + CH - Math.max(0, CH * Math.min((selectedHour?.precip ?? 0) / 1.0, 1)))) : Math.max(TP, Math.min(TP + CH, tempPts[selectedHourIndex]?.y ?? TP + CH / 2))}
             r="4.5"
-            fill={mode === "intensity" && selectedHour && selectedHour.precip > 0
-              ? intensityColor(selectedHour.precip)
-              : selectedHour && selectedHour.type !== "none"
-                ? PRECIP_COLORS[selectedHour.type]
-                : selectedHour && selectedHour.precipProbability > 0
-                  ? PRECIP_COLORS.rain
-                  : noPrecipitationColor}
+            fill={selectedHour && selectedHour.type !== "none"
+              ? PRECIP_COLORS[selectedHour.type]
+              : selectedHour && selectedHour.precipProbability > 0
+                ? PRECIP_COLORS.rain
+                : noPrecipitationColor}
             stroke="#0b1628" strokeWidth="1.5" />
         </g>
       )}
