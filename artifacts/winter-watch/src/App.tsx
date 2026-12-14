@@ -601,19 +601,23 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         // Keep precipitation-chance changes angular: connect each hourly value
         // with a straight diagonal segment and preserve a sharp corner at every hour.
         const segPath = `M ${f(precipPts[i].x)} ${f(precipPts[i].y)} L ${f(precipPts[i+1].x)} ${f(precipPts[i+1].y)}`;
+        const isHistoricalSegment = p.isPast && next.isPast;
         const baseline = TP + CH;
         const areaPath = `${segPath} L ${f(precipPts[i + 1].x)} ${f(baseline)} L ${f(precipPts[i].x)} ${f(baseline)} Z`;
         if (p.precip <= 0 && next.precip <= 0) {
           return <path vectorEffect="non-scaling-stroke" key={`pr-dry-${i}`} d={segPath} fill="none"
             stroke={hasProbability && segmentType !== "none" ? PRECIP_COLORS[segmentType] : noPrecipitationColor}
-            strokeWidth="2.4" strokeLinecap="butt" strokeLinejoin="miter" clipPath="url(#chart-plot-clip)" />;
+            strokeWidth="2.4" strokeLinecap={isHistoricalSegment ? "round" : "butt"}
+            strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "5 4" : undefined}
+            clipPath="url(#chart-plot-clip)" />;
         }
         return (
           <g key={`pr-${i}`} clipPath="url(#chart-plot-clip)">
             <path d={areaPath} fill={PRECIP_COLORS[segmentType]} opacity="0.16" />
             <path vectorEffect="non-scaling-stroke" d={segPath} fill="none"
               stroke={PRECIP_COLORS[segmentType]}
-              strokeWidth="2.4" strokeLinecap="butt" strokeLinejoin="miter" />
+              strokeWidth="2.4" strokeLinecap={isHistoricalSegment ? "round" : "butt"}
+              strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "5 4" : undefined} />
           </g>
         );
       })}
@@ -651,15 +655,23 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
 
       {/* Temperature — dark halo plus per-segment cool-to-warm colors.
           The halo keeps this line distinct where it crosses precipitation. */}
-      {mode === "precipitation" && hasGraphData && <path vectorEffect="non-scaling-stroke" d={smoothPath(tempPts)}
-        fill="none" stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" opacity="0.95" />}
       {mode === "precipitation" && hasGraphData && points.map((point, i) => {
         if (i === n - 1) return null;
+        const next = points[i + 1];
         const { cp1, cp2 } = catmullControlPoints(tempPts, i);
         const segmentPath = `M ${f(tempPts[i].x)} ${f(tempPts[i].y)} C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(tempPts[i + 1].x)} ${f(tempPts[i + 1].y)}`;
-        return <path vectorEffect="non-scaling-stroke" key={`temp-${i}`} d={segmentPath} fill="none"
-          stroke={temperatureColor((point.temp + points[i + 1].temp) / 2)}
-          strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round" />;
+        const isHistoricalSegment = point.isPast && next.isPast;
+        return (
+          <g key={`temp-${i}`}>
+            <path vectorEffect="non-scaling-stroke" d={segmentPath} fill="none"
+              stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"
+              strokeDasharray={isHistoricalSegment ? "5 4" : undefined} opacity="0.95" />
+            <path vectorEffect="non-scaling-stroke" d={segmentPath} fill="none"
+              stroke={temperatureColor((point.temp + next.temp) / 2)}
+              strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round"
+              strokeDasharray={isHistoricalSegment ? "5 4" : undefined} />
+          </g>
+        );
       })}
 
       {/* Left Y axis — temperature */}
