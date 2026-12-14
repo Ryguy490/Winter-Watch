@@ -298,8 +298,14 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
       precip: inches,
       type,
       weatherCode: codes[i] ?? 0,
-      // Only show a chance when this hour has a nonzero precipitation amount.
-      precipProbability: inches > 0 ? (probabilities[i] ?? 0) : 0,
+      // Enforce consistency between the hourly amount, displayed condition, and chance.
+      // Zero amount always means 0%; an hour labeled Drizzle is capped at 20%.
+      precipProbability: enforceHourlyPrecipitationChance(
+        probabilities[i] ?? 0,
+        inches,
+        codes[i] ?? 0,
+        type,
+      ),
       isPast,
     });
     groupedPoints.set(key, points);
@@ -329,6 +335,19 @@ function wmoConditionLabel(code: number, amount = 0, type: PrecipType = "none"):
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "Snow";
   if (code >= 95) return "Thunderstorms";
   return "No precipitation";
+}
+
+function enforceHourlyPrecipitationChance(
+  probability: number,
+  amount: number,
+  code: number,
+  type: PrecipType,
+): number {
+  if (!(amount > 0)) return 0;
+  const normalized = normalizeProbabilityToFive(probability);
+  return wmoConditionLabel(code, amount, type) === "Drizzle"
+    ? Math.min(normalized, 20)
+    : normalized;
 }
 
 function wmoToPrecipType(code: number, temp: number): PrecipType {
