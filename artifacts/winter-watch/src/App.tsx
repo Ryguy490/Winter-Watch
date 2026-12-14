@@ -65,6 +65,7 @@ interface CurrentConditionsData {
   weatherCode: number;
   isDay: boolean;
   uvIndex: number | null;
+  currentPrecipitationRate: number;
 }
 
 interface PrecipitationQuarterHour {
@@ -323,7 +324,8 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("latitude", String(latitude));
   url.searchParams.set("longitude", String(longitude));
-  url.searchParams.set("current", "temperature_2m,apparent_temperature,weather_code,is_day");
+  url.searchParams.set("current", "temperature_2m,apparent_temperature,weather_code,is_day,precipitation,snowfall");
+  url.searchParams.set("forecast_minutely_15", "12");
   url.searchParams.set("hourly", "snowfall,temperature_2m,precipitation,weather_code,precipitation_probability,uv_index");
   url.searchParams.set("minutely_15", "precipitation,snowfall,weather_code");
   url.searchParams.set("daily", "sunrise,sunset");
@@ -362,6 +364,11 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
           feelsLike: current.apparent_temperature,
           weatherCode: current.weather_code,
           isDay: current.is_day === 1,
+          currentPrecipitationRate: (() => {
+            const snow = Number(current.snowfall) || 0;
+            const liquid = Number(current.precipitation) || 0;
+            return snow > 0 ? cmToInches(snow * 4) : mmToInches(liquid * 4);
+          })(),
           uvIndex: (() => {
             if (!times.length || !uvIndices.length) return null;
             let nearest = 0;
@@ -702,7 +709,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
               <>
                 <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
                 <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.isDaylight)} · {Math.round(selectedHour.temp)}°</p>
-                <p className="whitespace-nowrap text-[10px] text-slate-200">UV {selectedHour.uvIndex == null ? "—" : Number(selectedHour.uvIndex.toFixed(1))} · {uvRiskLabel(selectedHour.uvIndex)}</p>
+                <p className="whitespace-nowrap text-[10px] text-slate-200">UV {selectedHour.uvIndex == null ? "—" : Math.round(selectedHour.uvIndex)} · {uvRiskLabel(selectedHour.uvIndex)}</p>
               </>
             )}
           </div>
@@ -1482,7 +1489,12 @@ function CurrentConditions({
   conditions: CurrentConditionsData | null;
   precipitation: PrecipitationQuarterHour[];
 }) {
-  const hasPrecipitationSoon = precipitation.some((point) => point.rateInchesPerHour > 0);
+  const chartPrecipitation = precipitation.map((point, index) =>
+    index === 0 && (conditions?.currentPrecipitationRate ?? 0) > 0
+      ? { ...point, rateInchesPerHour: conditions!.currentPrecipitationRate }
+      : point
+  );
+  const hasPrecipitationSoon = chartPrecipitation.some((point) => point.rateInchesPerHour > 0);
   const conditionLabel = conditions
     ? wmoConditionLabel(conditions.weatherCode, conditions.isDay)
     : "Conditions unavailable";
@@ -1511,7 +1523,7 @@ function CurrentConditions({
       {conditions && (
         <div className="mt-3 border-t border-white/15 pt-3">
           <p className="text-sm font-medium text-slate-200">
-            UV {conditions.uvIndex == null ? "—" : Number(conditions.uvIndex.toFixed(1))}
+            UV {conditions.uvIndex == null ? "—" : Math.round(conditions.uvIndex)}
             <span className="mx-1 text-slate-500">·</span>{uvRiskLabel(conditions.uvIndex)}
           </p>
         </div>
@@ -1523,7 +1535,7 @@ function CurrentConditions({
             <p className="text-[10px] text-slate-400">15-minute intervals</p>
           </div>
           <div className="flex h-20 items-end gap-1" role="img" aria-label="Precipitation intensity forecast in twelve 15-minute intervals">
-            {precipitation.map((point, index) => {
+            {chartPrecipitation.map((point, index) => {
               const label = intensityLabel(point.rateInchesPerHour);
               const height = Math.max(3, Math.min(100, point.rateInchesPerHour / 1.2 * 100));
               return (
