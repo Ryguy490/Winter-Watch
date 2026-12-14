@@ -1474,19 +1474,22 @@ function CurrentConditions({
   );
   // Keep the API's native 15-minute forecast values, but render a denser
   // 5-minute visual series so the chart has the fine vertical-bar look.
-  const chartPrecipitation = Array.from({ length: 36 }, (_, index) => {
-    const position = index / 3;
-    const leftIndex = Math.floor(position);
-    const rightIndex = Math.min(leftIndex + 1, quarterHourPoints.length - 1);
-    const fraction = position - leftIndex;
-    const left = quarterHourPoints[leftIndex];
-    const right = quarterHourPoints[rightIndex];
-    return {
-      time: new Date(left.time.getTime() + (right.time.getTime() - left.time.getTime()) * fraction),
-      rateInchesPerHour: left.rateInchesPerHour +
-        (right.rateInchesPerHour - left.rateInchesPerHour) * fraction,
-    };
-  });
+  const chartPrecipitation = quarterHourPoints.length > 0
+    ? Array.from({ length: 36 }, (_, index) => {
+        const position = index / 3;
+        const leftIndex = Math.floor(position);
+        const rightIndex = Math.min(leftIndex + 1, quarterHourPoints.length - 1);
+        const fraction = position - leftIndex;
+        const left = quarterHourPoints[leftIndex] ?? quarterHourPoints[quarterHourPoints.length - 1];
+        const right = quarterHourPoints[rightIndex] ?? left;
+        return {
+          time: new Date(left.time.getTime() + (right.time.getTime() - left.time.getTime()) * fraction),
+          rateInchesPerHour: left.rateInchesPerHour +
+            (right.rateInchesPerHour - left.rateInchesPerHour) * fraction,
+          type: fraction < 0.5 ? left.type : right.type,
+        };
+      })
+    : [];
   const isPrecipitatingNow = (conditions?.currentPrecipitationRate ?? 0) > 0;
   const firstWetIndex = chartPrecipitation.findIndex((point) => point.rateInchesPerHour > 0);
   const firstDryAfterNow = chartPrecipitation.findIndex((point, index) =>
