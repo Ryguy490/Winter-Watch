@@ -569,12 +569,16 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
     return { label: "Light" };
   };
 
-  // Intensity uses a severity palette rather than precipitation-type colors:
-  // blue for light rates, violet for medium, and pink for extreme rates.
+  // Scale intensity colors relative to the strongest hourly rate on this day.
+  // This guarantees the day's peak reaches pink, even when the forecast peak
+  // is modest and would otherwise remain blue under fixed absolute thresholds.
+  const peakHourlyPrecip = Math.max(0, ...points.map((point) => point.precip));
   const intensityColor = (amount: number): string => {
-    if (amount > 1.0) return "#ec4899";
-    if (amount > 0.3) return "#d946ef";
-    if (amount > 0.1) return "#a78bfa";
+    if (amount <= 0 || peakHourlyPrecip <= 0) return "#60a5fa";
+    const relativeIntensity = amount / peakHourlyPrecip;
+    if (relativeIntensity >= 0.85) return "#ec4899";
+    if (relativeIntensity >= 0.6) return "#d946ef";
+    if (relativeIntensity >= 0.3) return "#a78bfa";
     return "#60a5fa";
   };
 
