@@ -505,13 +505,14 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       }))
     : [];
   const noPrecipitationColor = "#d1d5db";
-  // Hourly precipitation amount (inches) determines the intensity tier.
-  // The tiers are fixed so different selected days remain comparable.
+  // Classify intensity by hourly precipitation rate (inches/hour).
+  // Extreme is reserved for exceptional cloudburst-level rates, not an ordinary
+  // wet day with a moderate daily total.
   const intensityFor = (amount: number): { label: string } | null => {
     if (amount <= 0) return null;
-    if (amount > 0.3) return { label: "Extreme" };
-    if (amount > 0.15) return { label: "Heavy" };
-    if (amount > 0.05) return { label: "Medium" };
+    if (amount > 1.0) return { label: "Extreme" };
+    if (amount > 0.3) return { label: "Heavy" };
+    if (amount > 0.1) return { label: "Medium" };
     return { label: "Light" };
   };
 
@@ -527,27 +528,24 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
 
   return (
     <div className="relative w-full">
-      {selectedHour && mode === "intensity" && (
-        <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
-          <div className="min-w-0">
-            <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.isDaylight)} · {Math.round(selectedHour.temp)}°</p>
-          </div>
-          <div className="shrink-0 text-right">
-            <p className="text-sm font-semibold">This hour: {Math.round(selectedHour.precipProbability)}%</p>
-            <p className="text-[10px] text-slate-300">Daily chance: {Math.round(dailyProbability)}%</p>
-          </div>
-        </div>
-      )}
       <div className="hourly-weather-chart-wrap">
-        {selectedHour && mode === "precipitation" && isScrubbing && (
+        {selectedHour && isScrubbing && (
           <div
-            className="pointer-events-none absolute top-0 z-10 min-w-[88px] -translate-x-1/2 rounded-lg border border-white/25 bg-slate-400/20 px-2.5 py-1.5 text-center text-white shadow-lg backdrop-blur-sm"
+            className="pointer-events-none absolute top-0 z-10 min-w-[104px] -translate-x-1/2 rounded-lg border border-white/25 bg-slate-400/20 px-2.5 py-1.5 text-center text-white shadow-lg backdrop-blur-sm"
             style={{ left: `${(ptX(Math.min(selectedHourIndex, n - 1), n) / VW) * 100}%` }}
           >
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
-            <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
-            <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
+            {mode === "intensity" ? (
+              <>
+                <p className="text-sm font-semibold leading-tight">{intensityFor(selectedHour.precip)?.label ?? "No precipitation"}</p>
+                <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{Math.round(selectedHour.temp)}° · {Math.round(selectedHour.precipProbability)}%</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
+                <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.isDaylight)} · {Math.round(selectedHour.temp)}°</p>
+              </>
+            )}
           </div>
         )}
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
@@ -615,7 +613,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         if (!intensity) return null;
         // Scale bar height continuously with hourly precipitation amount.
         // The label tiers remain separate so the graph keeps its Light–Extreme guide.
-        const barHeight = Math.max(2, CH * Math.min(point.precip / 0.4, 1));
+        const barHeight = Math.max(2, CH * Math.min(point.precip / 1.0, 1));
         const hourlySpacing = CW / (n - 1);
         const barWidth = Math.min(8, hourlySpacing * 0.68);
         // Keep every hour equally spaced while leaving half a bar-width at each edge.
@@ -692,7 +690,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
             stroke={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : selectedHour && selectedHour.precipProbability > 0 ? PRECIP_COLORS.rain : noPrecipitationColor}
             strokeWidth="1.2" opacity="1" />
           <circle cx="0"
-            cy={mode === "intensity" ? Math.max(TP, Math.min(TP + CH, TP + CH - Math.max(0, CH * Math.min((selectedHour?.precip ?? 0) / 0.4, 1)))) : Math.max(TP, Math.min(TP + CH, tempPts[selectedHourIndex]?.y ?? TP + CH / 2))}
+            cy={mode === "intensity" ? Math.max(TP, Math.min(TP + CH, TP + CH - Math.max(0, CH * Math.min((selectedHour?.precip ?? 0) / 1.0, 1)))) : Math.max(TP, Math.min(TP + CH, tempPts[selectedHourIndex]?.y ?? TP + CH / 2))}
             r="4.5"
             fill={selectedHour && selectedHour.type !== "none" ? PRECIP_COLORS[selectedHour.type] : selectedHour && selectedHour.precipProbability > 0 ? PRECIP_COLORS.rain : noPrecipitationColor}
             stroke="#0b1628" strokeWidth="1.5" />
