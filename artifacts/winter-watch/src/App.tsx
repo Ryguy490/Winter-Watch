@@ -347,8 +347,7 @@ function wmoConditionLabel(code: number, isDaylight = true): string {
 }
 
 function enforceHourlyPrecipitationChance(
-  probability: number,
-  amount: number,
+  probability: number,  amount: number,
   code: number,
   type: PrecipType,
   isPast: boolean,
@@ -662,26 +661,46 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           fontSize="6.5" fill="#cbd5e1" opacity="0.9">{label}</text>;
       })}
 
-      {/* Temperature — dark halo plus per-segment cool-to-warm colors.
-          The halo keeps this line distinct where it crosses precipitation. */}
-      {mode === "precipitation" && hasGraphData && points.map((point, i) => {
-        if (i === n - 1) return null;
-        const next = points[i + 1];
-        const { cp1, cp2 } = catmullControlPoints(tempPts, i);
-        const segmentPath = `M ${f(tempPts[i].x)} ${f(tempPts[i].y)} C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(tempPts[i + 1].x)} ${f(tempPts[i + 1].y)}`;
-        const isHistoricalSegment = point.isPast && next.isPast;
+      {/* Temperature line: draw the historical section as one continuous dashed path.
+          A single path keeps dash spacing consistent across hourly joins, avoiding overlaps. */}
+      {mode === "precipitation" && hasGraphData && (() => {
+        const buildTemperaturePath = (startIndex: number, endIndex: number) => {
+          if (endIndex <= startIndex) return "";
+          let path = `M ${f(tempPts[startIndex].x)} ${f(tempPts[startIndex].y)}`;
+          for (let i = startIndex; i < endIndex; i++) {
+            const { cp1, cp2 } = catmullControlPoints(tempPts, i);
+            path += ` C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(tempPts[i + 1].x)} ${f(tempPts[i + 1].y)}`;
+          }
+          return path;
+        };
+        const historicalEnd = lastPastIdx;
+        const historicalPath = historicalEnd >= 1 ? buildTemperaturePath(0, historicalEnd) : "";
+        const futureStart = Math.max(0, historicalEnd);
+        const futurePath = futureStart < n - 1 ? buildTemperaturePath(futureStart, n - 1) : "";
         return (
-          <g key={`temp-${i}`}>
-            <path vectorEffect="non-scaling-stroke" d={segmentPath} fill="none"
-              stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"
-              strokeDasharray={isHistoricalSegment ? "7 5" : undefined} opacity="0.95" />
-            <path vectorEffect="non-scaling-stroke" d={segmentPath} fill="none"
-              stroke="url(#temperature-gradient)"
-              strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round"
-              strokeDasharray={isHistoricalSegment ? "7 5" : undefined} />
-          </g>
+          <>
+            {historicalPath && (
+              <g>
+                <path vectorEffect="non-scaling-stroke" d={historicalPath} fill="none"
+                  stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="butt"
+                  strokeDasharray="7 5" opacity="0.95" />
+                <path vectorEffect="non-scaling-stroke" d={historicalPath} fill="none"
+                  stroke="url(#temperature-gradient)" strokeWidth="2.8"
+                  strokeLinejoin="round" strokeLinecap="butt" strokeDasharray="7 5" />
+              </g>
+            )}
+            {futurePath && (
+              <g>
+                <path vectorEffect="non-scaling-stroke" d={futurePath} fill="none"
+                  stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" opacity="0.95" />
+                <path vectorEffect="non-scaling-stroke" d={futurePath} fill="none"
+                  stroke="url(#temperature-gradient)" strokeWidth="2.8"
+                  strokeLinejoin="round" strokeLinecap="round" />
+              </g>
+            )}
+          </>
         );
-      })}
+      })()}
 
       {/* Left Y axis — temperature */}
       {mode === "precipitation" && tempTicks.map((t) => (
@@ -697,8 +716,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           fill="#60a5fa" opacity="0.9">{percent}%</text>
       ))}
 
-      {/* X axis labels */}
-      {hasGraphData && xAxisTicks.map((i) => (
+      {/* X axis labels */}      {hasGraphData && xAxisTicks.map((i) => (
         <text key={`xl-${i}`} x={f(ptX(i, n))} y={VH - 4}
           textAnchor="middle" fontSize="7" fill="#64748b">{points[i].label}</text>
       ))}
@@ -1047,8 +1065,7 @@ export default function App() {
         {favorites.length > 0 ? (
           <div className="mt-2 flex flex-wrap gap-2">
             {favorites.map((favorite, index) => (
-              <div key={`${favorite.latitude}-${favorite.longitude}-${index}`} className="flex items-center rounded-lg border border-white/22 bg-white/[0.05]">
-                <button type="button" onClick={() => chooseLocation(favorite)}
+              <div key={`${favorite.latitude}-${favorite.longitude}-${index}`} className="flex items-center rounded-lg border border-white/22 bg-white/[0.05]">                <button type="button" onClick={() => chooseLocation(favorite)}
                   className="px-2.5 py-1.5 text-xs text-slate-100 hover:text-white">
                   ★ {favorite.name}, {favorite.region}
                 </button>
