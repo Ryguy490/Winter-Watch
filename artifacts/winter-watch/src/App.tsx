@@ -467,14 +467,6 @@ function uvRiskLabel(value: number | null): string {
   return "Extreme";
 }
 
-function intensityLabel(rate: number): string | null {
-  if (rate <= 0) return null;
-  if (rate > 1.0) return "Extreme";
-  if (rate > 0.3) return "Heavy";
-  if (rate > 0.1) return "Medium";
-  return "Light";
-}
-
 function intensityRateColor(rate: number): string {
   if (rate > 1.0) return "#ec4899";
   if (rate > 0.3) return "#d946ef";
@@ -1551,7 +1543,7 @@ function CurrentConditions({
           <p className="mb-3 text-[10px] text-slate-400">Next 3 hours · 15-minute intervals</p>
           <div className="mx-auto w-[33vw] min-w-[260px] max-w-[360px]">
             <div className="flex aspect-[1.03/1] w-full items-end justify-center gap-[2px]" role="img"
-              aria-label={`${precipitationName} intensity forecast over the next three hours in twelve 15-minute intervals`}>
+              aria-label={`${precipitationName} forecast over the next three hours in twelve 15-minute intervals`}>
               {chartPrecipitation.map((point, index) => {
                 const active = point.rateInchesPerHour > 0;
                 const height = Math.max(5, Math.min(100, point.rateInchesPerHour / 1.2 * 100));
@@ -1560,7 +1552,7 @@ function CurrentConditions({
                   <div key={point.time.getTime() + "-" + index}
                     className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
                     <div className="w-full rounded-full transition-[height] duration-500 ease-out"
-                      title={formatTime(point.time) + " · " + (active ? intensityLabel(point.rateInchesPerHour) : "No precipitation")}
+                      title={formatTime(point.time) + " · " + (active ? "Precipitation" : "No precipitation")}
                       style={{
                         height: (active ? height : 2) + "%",
                         minHeight: active ? "4px" : "1px",
