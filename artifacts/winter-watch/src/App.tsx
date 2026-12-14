@@ -1467,12 +1467,26 @@ function CurrentConditions({
   conditions: CurrentConditionsData | null;
   precipitation: PrecipitationQuarterHour[];
 }) {
-  const chartPrecipitation = precipitation.slice(0, 12).map((point, index) =>
+  const quarterHourPoints = precipitation.slice(0, 12).map((point, index) =>
     index === 0 && (conditions?.currentPrecipitationRate ?? 0) > 0
-      ? { ...point, rateInchesPerHour: conditions!.currentPrecipitationRate,
-          type: point.type === "none" ? "rain" as PrecipType : point.type }
+      ? { ...point, rateInchesPerHour: conditions!.currentPrecipitationRate }
       : point
   );
+  // Keep the API's native 15-minute forecast values, but render a denser
+  // 5-minute visual series so the chart has the fine vertical-bar look.
+  const chartPrecipitation = Array.from({ length: 36 }, (_, index) => {
+    const position = index / 3;
+    const leftIndex = Math.floor(position);
+    const rightIndex = Math.min(leftIndex + 1, quarterHourPoints.length - 1);
+    const fraction = position - leftIndex;
+    const left = quarterHourPoints[leftIndex];
+    const right = quarterHourPoints[rightIndex];
+    return {
+      time: new Date(left.time.getTime() + (right.time.getTime() - left.time.getTime()) * fraction),
+      rateInchesPerHour: left.rateInchesPerHour +
+        (right.rateInchesPerHour - left.rateInchesPerHour) * fraction,
+    };
+  });
   const isPrecipitatingNow = (conditions?.currentPrecipitationRate ?? 0) > 0;
   const firstWetIndex = chartPrecipitation.findIndex((point) => point.rateInchesPerHour > 0);
   const firstDryAfterNow = chartPrecipitation.findIndex((point, index) =>
@@ -1528,22 +1542,20 @@ function CurrentConditions({
           <p className="mb-1 text-sm font-semibold text-white">{outlookMessage}</p>
           <p className="mb-3 text-[10px] text-slate-400">Next 3 hours · 15-minute intervals</p>
           <div className="mx-auto w-[33vw] min-w-[260px] max-w-[360px]">
-            <div className="flex aspect-[1.03/1] w-full items-end justify-center gap-[2px]" role="img"
-              aria-label={`${precipitationName} forecast over the next three hours in twelve 15-minute intervals`}>
+            <div className="flex h-[76px] w-full items-end justify-between gap-[3px] border-b border-white/25 pb-0.5" role="img"
+              aria-label={`${precipitationName} forecast over the next three hours, displayed as five-minute bars`}>
               {chartPrecipitation.map((point, index) => {
                 const active = point.rateInchesPerHour > 0;
                 const height = Math.max(5, Math.min(100, point.rateInchesPerHour / 1.2 * 100));
-                const typeColor = PRECIP_COLORS[point.type];
                 return (
                   <div key={point.time.getTime() + "-" + index}
-                    className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-                    <div className="w-full rounded-full transition-[height] duration-500 ease-out"
+                    className="flex h-full min-w-0 flex-1 items-end justify-center">
+                    <div className="w-full max-w-[6px] rounded-t-[2px] transition-[height] duration-500 ease-out"
                       title={formatTime(point.time) + " · " + (active ? "Precipitation" : "No precipitation")}
                       style={{
                         height: (active ? height : 2) + "%",
                         minHeight: active ? "4px" : "1px",
-                        background: active ? typeColor : "rgba(148,163,184,0.2)",
-                        opacity: active ? 0.95 : 0.35,
+                        background: active ? "rgba(226,232,240,0.9)" : "rgba(148,163,184,0.22)",
                       }} />
                   </div>
                 );
