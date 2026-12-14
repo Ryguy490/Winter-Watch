@@ -320,6 +320,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
         inches,
         codes[i] ?? 0,
         type,
+        isPast,
       ),
       isPast,
     });
@@ -350,8 +351,11 @@ function enforceHourlyPrecipitationChance(
   amount: number,
   code: number,
   type: PrecipType,
+  isPast: boolean,
 ): number {
   if (!(amount > 0)) return 0;
+  // Once an hour has passed, any recorded precipitation means it did rain.
+  if (isPast) return 100;
   return normalizeProbabilityToFive(probability);
 }
 
@@ -608,7 +612,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           return <path vectorEffect="non-scaling-stroke" key={`pr-dry-${i}`} d={segPath} fill="none"
             stroke={hasProbability && segmentType !== "none" ? PRECIP_COLORS[segmentType] : noPrecipitationColor}
             strokeWidth="2.4" strokeLinecap={isHistoricalSegment ? "round" : "butt"}
-            strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "5 4" : undefined}
+            strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "12 8" : undefined}
             clipPath="url(#chart-plot-clip)" />;
         }
         return (
@@ -617,7 +621,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
             <path vectorEffect="non-scaling-stroke" d={segPath} fill="none"
               stroke={PRECIP_COLORS[segmentType]}
               strokeWidth="2.4" strokeLinecap={isHistoricalSegment ? "round" : "butt"}
-              strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "5 4" : undefined} />
+              strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "12 8" : undefined} />
           </g>
         );
       })}
@@ -665,11 +669,11 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           <g key={`temp-${i}`}>
             <path vectorEffect="non-scaling-stroke" d={segmentPath} fill="none"
               stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"
-              strokeDasharray={isHistoricalSegment ? "5 4" : undefined} opacity="0.95" />
+              strokeDasharray={isHistoricalSegment ? "12 8" : undefined} opacity="0.95" />
             <path vectorEffect="non-scaling-stroke" d={segmentPath} fill="none"
               stroke={temperatureColor((point.temp + next.temp) / 2)}
               strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round"
-              strokeDasharray={isHistoricalSegment ? "5 4" : undefined} />
+              strokeDasharray={isHistoricalSegment ? "12 8" : undefined} />
           </g>
         );
       })}
