@@ -346,10 +346,7 @@ function enforceHourlyPrecipitationChance(
   type: PrecipType,
 ): number {
   if (!(amount > 0)) return 0;
-  const normalized = normalizeProbabilityToFive(probability);
-  return wmoConditionLabel(code, amount, type) === "Drizzle"
-    ? Math.min(normalized, 20)
-    : normalized;
+  return normalizeProbabilityToFive(probability);
 }
 
 function wmoToPrecipType(
@@ -533,8 +530,6 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           <div className="shrink-0 text-right">
             <p className="text-sm font-semibold">This hour: {Math.round(selectedHour.precipProbability)}%</p>
             <p className="text-[10px] text-slate-300">Daily chance: {Math.round(dailyProbability)}%</p>
-            <p className="mt-1 text-sm font-semibold">{intensityFor(selectedHour.precip)?.label ?? "None"}</p>
-            <p className="text-[10px] text-slate-300">Precipitation intensity</p>
           </div>
         </div>
       )}
