@@ -34,6 +34,7 @@ interface HourPoint {
   type: PrecipType;
   weatherCode: number;
   precipProbability: number;
+  isDaylight: boolean;
   isPast: boolean;
 }
 
@@ -256,6 +257,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   url.searchParams.set("latitude", String(latitude));
   url.searchParams.set("longitude", String(longitude));
   url.searchParams.set("hourly", "snowfall,temperature_2m,precipitation,weather_code,precipitation_probability");
+  url.searchParams.set("daily", "sunrise,sunset");
   url.searchParams.set("temperature_unit", "fahrenheit");
   url.searchParams.set("timezone", "auto");
   url.searchParams.set("forecast_days", "15");
@@ -271,6 +273,13 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const temps: number[]  = json.hourly?.temperature_2m ?? [];
   const codes: number[]  = json.hourly?.weather_code ?? [];
   const rawProbabilities: number[] = json.hourly?.precipitation_probability ?? [];
+  const dailyTimes: string[] = json.daily?.time ?? [];
+  const sunrises: string[] = json.daily?.sunrise ?? [];
+  const sunsets: string[] = json.daily?.sunset ?? [];
+  const daylightByDate = new Map(dailyTimes.map((date, index) => [
+    date,
+    { sunrise: sunrises[index] ? parseApiLocalTime(sunrises[index]) : null, sunset: sunsets[index] ? parseApiLocalTime(sunsets[index]) : null },
+  ]));
   const probabilities = interpolateRepeatedProbabilitySteps(rawProbabilities).map(normalizeProbabilityToFive);
 
   const now = new Date();
@@ -300,6 +309,10 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
       precip: inches,
       type,
       weatherCode: codes[i] ?? 0,
+      isDaylight: (() => {
+        const sun = daylightByDate.get(key);
+        return !!sun?.sunrise && !!sun?.sunset && time >= sun.sunrise && time < sun.sunset;
+      })(),
       // Enforce consistency between the hourly amount, displayed condition, and chance.
       // Zero amount always means 0%; positive amounts retain the normalized forecast chance.
       precipProbability: enforceHourlyPrecipitationChance(
@@ -319,9 +332,9 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   return { days, lastUpdated: new Date() };
 }
 
-function wmoConditionLabel(code: number): string {
-  if (code === 0) return "Sunny";
-  if (code === 1) return "Mostly sunny";
+function wmoConditionLabel(code: number, isDaylight = true): string {
+  if (code === 0) return isDaylight ? "Sunny" : "Clear";
+  if (code === 1) return isDaylight ? "Mostly sunny" : "Mostly clear";
   if (code === 2) return "Mostly cloudy";
   if (code === 3) return "Cloudy";
   if (code === 45 || code === 48) return "Fog";
@@ -518,7 +531,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
           <div className="min-w-0">
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
+            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.isDaylight)} · {Math.round(selectedHour.temp)}°</p>
           </div>
           <div className="shrink-0 text-right">
             <p className="text-sm font-semibold">This hour: {Math.round(selectedHour.precipProbability)}%</p>
