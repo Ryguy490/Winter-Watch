@@ -661,8 +661,8 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           fontSize="6.5" fill="#cbd5e1" opacity="0.9">{label}</text>;
       })}
 
-      {/* Temperature line: draw the historical section as one continuous dashed path.
-          A single path keeps dash spacing consistent across hourly joins, avoiding overlaps. */}
+      {/* Temperature line: draw the solid future section first, then the historical
+          dashed section on top. Rounded dash caps remain visible at the transition. */}
       {mode === "precipitation" && hasGraphData && (() => {
         const buildTemperaturePath = (startIndex: number, endIndex: number) => {
           if (endIndex <= startIndex) return "";
@@ -679,23 +679,23 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         const futurePath = futureStart < n - 1 ? buildTemperaturePath(futureStart, n - 1) : "";
         return (
           <>
-            {historicalPath && (
-              <g>
-                <path vectorEffect="non-scaling-stroke" d={historicalPath} fill="none"
-                  stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="butt"
-                  strokeDasharray="7 5" opacity="0.95" />
-                <path vectorEffect="non-scaling-stroke" d={historicalPath} fill="none"
-                  stroke="url(#temperature-gradient)" strokeWidth="2.8"
-                  strokeLinejoin="round" strokeLinecap="butt" strokeDasharray="7 5" />
-              </g>
-            )}
             {futurePath && (
               <g>
                 <path vectorEffect="non-scaling-stroke" d={futurePath} fill="none"
-                  stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" opacity="0.95" />
+                  stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="butt" opacity="0.95" />
                 <path vectorEffect="non-scaling-stroke" d={futurePath} fill="none"
                   stroke="url(#temperature-gradient)" strokeWidth="2.8"
-                  strokeLinejoin="round" strokeLinecap="round" />
+                  strokeLinejoin="round" strokeLinecap="butt" />
+              </g>
+            )}
+            {historicalPath && (
+              <g>
+                <path vectorEffect="non-scaling-stroke" d={historicalPath} fill="none"
+                  stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"
+                  strokeDasharray="7 5" opacity="0.95" />
+                <path vectorEffect="non-scaling-stroke" d={historicalPath} fill="none"
+                  stroke="url(#temperature-gradient)" strokeWidth="2.8"
+                  strokeLinejoin="round" strokeLinecap="round" strokeDasharray="7 5" />
               </g>
             )}
           </>
