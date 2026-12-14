@@ -1549,7 +1549,7 @@ function CurrentConditions({
         <div className="mt-4 border-t border-white/15 pt-3">
           <p className="mb-1 text-sm font-semibold text-white">{outlookMessage}</p>
           <p className="mb-3 text-[10px] text-slate-400">Next 3 hours · 15-minute intervals</p>
-          <div className="flex h-20 items-end justify-between gap-0" role="img"
+          <div className="flex h-20 items-end justify-center gap-[2px]" role="img"
             aria-label={`${precipitationName} intensity forecast over the next three hours in twelve 15-minute intervals`}>
             {chartPrecipitation.map((point, index) => {
               const active = point.rateInchesPerHour > 0;
