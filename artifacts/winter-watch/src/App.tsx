@@ -565,7 +565,14 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
       )}
 
       {/* Horizontal grid lines */}
-      {tempTicks.map((t) => (
+      {mode === "intensity" ? (
+        Array.from({ length: 5 }, (_, index) => {
+          const y = TP + (index * CH / 4) + (CH / 8 - 1.25);
+          return <line vectorEffect="non-scaling-stroke" key={`intensity-grid-${index}`}
+            x1={LP} y1={y} x2={LP + CW} y2={y}
+            stroke="#1e3a5f" strokeWidth="0.75" strokeDasharray="4,4" />;
+        })
+      ) : tempTicks.map((t) => (
         <line vectorEffect="non-scaling-stroke" key={t} x1={LP} y1={tempY(t, tempMin, tempMax)} x2={LP + CW} y2={tempY(t, tempMin, tempMax)}
           stroke="#1e3a5f" strokeWidth="0.75" strokeDasharray="4,4" />
       ))}
