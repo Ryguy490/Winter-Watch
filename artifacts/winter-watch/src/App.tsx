@@ -1549,29 +1549,37 @@ function CurrentConditions({
         <div className="mt-4 border-t border-white/15 pt-3">
           <p className="mb-1 text-sm font-semibold text-white">{outlookMessage}</p>
           <p className="mb-3 text-[10px] text-slate-400">Next 3 hours · 15-minute intervals</p>
-          <div className="flex h-20 items-end justify-center gap-[2px]" role="img"
-            aria-label={`${precipitationName} intensity forecast over the next three hours in twelve 15-minute intervals`}>
-            {chartPrecipitation.map((point, index) => {
-              const active = point.rateInchesPerHour > 0;
-              const height = Math.max(5, Math.min(100, point.rateInchesPerHour / 1.2 * 100));
-              const typeColor = PRECIP_COLORS[point.type];
-              return (
-                <div key={point.time.getTime() + "-" + index}
-                  className="flex h-full w-[5px] shrink-0 flex-col items-center justify-end">
-                  <div className="w-full rounded-full transition-[height] duration-500 ease-out"
-                    title={formatTime(point.time) + " · " + (active ? intensityLabel(point.rateInchesPerHour) : "No precipitation")}
-                    style={{
-                      height: (active ? height : 2) + "%",
-                      minHeight: active ? "4px" : "1px",
-                      background: active ? typeColor : "rgba(148,163,184,0.2)",
-                      opacity: active ? 0.95 : 0.35,
-                    }} />
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-2 flex justify-between text-[10px] text-slate-400">
-            <span>Now</span><span>30 min</span><span>1 hr</span><span>1 hr 30</span><span>2 hr</span><span>2 hr 30</span><span>3 hr</span>
+          <div className="mx-auto w-[33vw] min-w-[260px] max-w-[360px]">
+            <div className="flex aspect-[1.03/1] w-full items-end justify-center gap-[2px]" role="img"
+              aria-label={`${precipitationName} intensity forecast over the next three hours in twelve 15-minute intervals`}>
+              {chartPrecipitation.map((point, index) => {
+                const active = point.rateInchesPerHour > 0;
+                const height = Math.max(5, Math.min(100, point.rateInchesPerHour / 1.2 * 100));
+                const typeColor = PRECIP_COLORS[point.type];
+                return (
+                  <div key={point.time.getTime() + "-" + index}
+                    className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+                    <div className="w-full rounded-full transition-[height] duration-500 ease-out"
+                      title={formatTime(point.time) + " · " + (active ? intensityLabel(point.rateInchesPerHour) : "No precipitation")}
+                      style={{
+                        height: (active ? height : 2) + "%",
+                        minHeight: active ? "4px" : "1px",
+                        background: active ? typeColor : "rgba(148,163,184,0.2)",
+                        opacity: active ? 0.95 : 0.35,
+                      }} />
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-2 grid grid-cols-7 text-[10px] text-slate-400">
+              <span className="text-left">Now</span>
+              <span className="text-center">30 min</span>
+              <span className="text-center">1 hr</span>
+              <span className="text-center">1 hr 30</span>
+              <span className="text-center">2 hr</span>
+              <span className="text-center">2 hr 30</span>
+              <span className="text-right">3 hr</span>
+            </div>
           </div>
         </div>
       )}
