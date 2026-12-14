@@ -557,6 +557,11 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         <clipPath id="chart-plot-clip">
           <rect x={LP} y={TP} width={CW} height={CH} />
         </clipPath>
+        <linearGradient id="temperature-gradient" gradientUnits="userSpaceOnUse" x1={LP} y1="0" x2={LP + CW} y2="0">
+          {points.map((point, index) => (
+            <stop key={`temperature-stop-${index}`} offset={`${(index / Math.max(1, points.length - 1)) * 100}%`} stopColor={temperatureColor(point.temp)} />
+          ))}
+        </linearGradient>
         <pattern id="no-graph-hatch" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
           <line vectorEffect="non-scaling-stroke" x1="0" y1="0" x2="0" y2="10" stroke="#9ca3af" strokeWidth="2" opacity="0.42" />
         </pattern>
@@ -612,7 +617,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           return <path vectorEffect="non-scaling-stroke" key={`pr-dry-${i}`} d={segPath} fill="none"
             stroke={hasProbability && segmentType !== "none" ? PRECIP_COLORS[segmentType] : noPrecipitationColor}
             strokeWidth="2.4" strokeLinecap={isHistoricalSegment ? "round" : "butt"}
-            strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "12 8" : undefined}
+            strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "7 5" : undefined}
             clipPath="url(#chart-plot-clip)" />;
         }
         return (
@@ -621,7 +626,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
             <path vectorEffect="non-scaling-stroke" d={segPath} fill="none"
               stroke={PRECIP_COLORS[segmentType]}
               strokeWidth="2.4" strokeLinecap={isHistoricalSegment ? "round" : "butt"}
-              strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "12 8" : undefined} />
+              strokeLinejoin="round" strokeDasharray={isHistoricalSegment ? "7 5" : undefined} />
           </g>
         );
       })}
@@ -669,11 +674,11 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           <g key={`temp-${i}`}>
             <path vectorEffect="non-scaling-stroke" d={segmentPath} fill="none"
               stroke="#071426" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"
-              strokeDasharray={isHistoricalSegment ? "12 8" : undefined} opacity="0.95" />
+              strokeDasharray={isHistoricalSegment ? "7 5" : undefined} opacity="0.95" />
             <path vectorEffect="non-scaling-stroke" d={segmentPath} fill="none"
-              stroke={temperatureColor((point.temp + next.temp) / 2)}
+              stroke="url(#temperature-gradient)"
               strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round"
-              strokeDasharray={isHistoricalSegment ? "12 8" : undefined} />
+              strokeDasharray={isHistoricalSegment ? "7 5" : undefined} />
           </g>
         );
       })}
