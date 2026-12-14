@@ -1489,12 +1489,29 @@ function CurrentConditions({
   conditions: CurrentConditionsData | null;
   precipitation: PrecipitationQuarterHour[];
 }) {
-  const chartPrecipitation = precipitation.map((point, index) =>
+  const chartPrecipitation = precipitation.slice(0, 4).map((point, index) =>
     index === 0 && (conditions?.currentPrecipitationRate ?? 0) > 0
-      ? { ...point, rateInchesPerHour: conditions!.currentPrecipitationRate }
+      ? { ...point, rateInchesPerHour: conditions!.currentPrecipitationRate,
+          type: point.type === "none" ? "rain" as PrecipType : point.type }
       : point
   );
-  const hasPrecipitationSoon = chartPrecipitation.some((point) => point.rateInchesPerHour > 0);
+  const isPrecipitatingNow = (conditions?.currentPrecipitationRate ?? 0) > 0;
+  const firstWetIndex = chartPrecipitation.findIndex((point) => point.rateInchesPerHour > 0);
+  const firstDryAfterNow = chartPrecipitation.findIndex((point, index) =>
+    index > 0 && point.rateInchesPerHour <= 0
+  );
+  const hasPrecipitationSoon = firstWetIndex >= 0;
+  const precipitationType = chartPrecipitation.find((point) => point.rateInchesPerHour > 0)?.type ?? "rain";
+  const precipitationName = precipitationType === "mixed" ? "Mixed precipitation"
+    : precipitationType === "ice" ? "Freezing rain"
+    : precipitationType === "snow" ? "Snow" : "Rain";
+  const minutesUntilStart = firstWetIndex * 15;
+  const minutesUntilEnd = firstDryAfterNow > 0 ? firstDryAfterNow * 15 : null;
+  const outlookMessage = isPrecipitatingNow
+    ? minutesUntilEnd != null
+      ? `${precipitationName} ending in about ${minutesUntilEnd} min`
+      : `${precipitationName} continuing`
+    : `${precipitationName} starting in about ${minutesUntilStart} min`;
   const conditionLabel = conditions
     ? wmoConditionLabel(conditions.weatherCode, conditions.isDay)
     : "Conditions unavailable";
@@ -1530,38 +1547,31 @@ function CurrentConditions({
       )}
       {hasPrecipitationSoon && (
         <div className="mt-4 border-t border-white/15 pt-3">
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-200">Precipitation · next 3 hours</p>
-            <p className="text-[10px] text-slate-400">15-minute intervals</p>
-          </div>
-          <div className="flex h-20 items-end gap-1" role="img" aria-label="Precipitation intensity forecast in twelve 15-minute intervals">
+          <p className="mb-1 text-sm font-semibold text-white">{outlookMessage}</p>
+          <p className="mb-3 text-[10px] text-slate-400">Next-hour precipitation forecast</p>
+          <div className="flex h-20 items-end gap-1.5" role="img"
+            aria-label={`${precipitationName} intensity forecast over the next hour in four 15-minute intervals`}>
             {chartPrecipitation.map((point, index) => {
-              const label = intensityLabel(point.rateInchesPerHour);
-              const height = Math.max(3, Math.min(100, point.rateInchesPerHour / 1.2 * 100));
+              const active = point.rateInchesPerHour > 0;
+              const height = Math.max(5, Math.min(100, point.rateInchesPerHour / 1.2 * 100));
+              const typeColor = PRECIP_COLORS[point.type];
               return (
-                <div key={point.time.getTime() + "-" + index} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-                  <div className="w-full rounded-t-sm"
-                    title={formatTime(point.time) + " · " + (label ?? "No precipitation")}
+                <div key={point.time.getTime() + "-" + index}
+                  className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+                  <div className="w-full rounded-full transition-[height] duration-500 ease-out"
+                    title={formatTime(point.time) + " · " + (active ? intensityLabel(point.rateInchesPerHour) : "No precipitation")}
                     style={{
-                      height: (label ? height : 2) + "%",
-                      minHeight: label ? "3px" : "1px",
-                      background: label ? intensityRateColor(point.rateInchesPerHour) : "rgba(148,163,184,0.22)",
-                      opacity: label ? 0.95 : 0.45,
+                      height: (active ? height : 2) + "%",
+                      minHeight: active ? "4px" : "1px",
+                      background: active ? typeColor : "rgba(148,163,184,0.2)",
+                      opacity: active ? 0.95 : 0.35,
                     }} />
                 </div>
               );
             })}
           </div>
-          <div className="mt-1 flex justify-between text-[10px] text-slate-400">
-            <span>Now</span><span>+1 hr</span><span>+2 hr</span><span>+3 hr</span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-            {(["Light", "Medium", "Heavy", "Extreme"] as const).map((label) => {
-              const color = label === "Light" ? "#60a5fa" : label === "Medium" ? "#a78bfa" : label === "Heavy" ? "#d946ef" : "#ec4899";
-              return <span key={label} className="flex items-center gap-1 text-[10px] text-slate-300">
-                <span className="h-2 w-2 rounded-sm" style={{ background: color }} />{label}
-              </span>;
-            })}
+          <div className="mt-2 flex justify-between text-[10px] text-slate-400">
+            <span>Now</span><span>15 min</span><span>30 min</span><span>45 min</span><span>1 hr</span>
           </div>
         </div>
       )}
