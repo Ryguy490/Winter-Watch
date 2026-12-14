@@ -284,12 +284,14 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
     // Parse them as local time instead of letting Date treat them as UTC.
     const time = parseApiLocalTime(times[i]);
     const temp   = temps[i] ?? 32;
-    const type = wmoToPrecipType(codes[i] ?? 0, temp);
+    const hourlySnowCm = snowCm[i] ?? 0;
+    const hourlyPrecipMm = precipMm[i] ?? 0;
+    const type = wmoToPrecipType(codes[i] ?? 0, temp, hourlyPrecipMm, hourlySnowCm);
     const inches = type === "snow"
-      ? cmToInches(snowCm[i] ?? 0)
+      ? cmToInches(hourlySnowCm)
       : type === "none"
         ? 0
-        : mmToInches(precipMm[i] ?? 0);
+        : mmToInches(hourlyPrecipMm);
     const isPast = time <= now;
     const points = groupedPoints.get(key) ?? [];
     points.push({
@@ -350,13 +352,23 @@ function enforceHourlyPrecipitationChance(
     : normalized;
 }
 
-function wmoToPrecipType(code: number, temp: number): PrecipType {
-  if ([0,1,2,3].includes(code)) return "none";
+function wmoToPrecipType(
+  code: number,
+  temp: number,
+  precipitationMm = 0,
+  snowfallCm = 0,
+): PrecipType {
   if ([56, 57, 66, 67].includes(code)) return "ice";
-  if (code >= 71 && code <= 77)  return "snow";
-  if (code >= 85 && code <= 86)  return "snow";
-  if (code >= 51 && code <= 67)  return temp <= 32 ? "mixed" : "rain";
-  if (code >= 80 && code <= 82)  return temp <= 32 ? "mixed" : "rain";
+  if (code >= 71 && code <= 77) return "snow";
+  if (code >= 85 && code <= 86) return "snow";
+  if (code >= 51 && code <= 65) return temp <= 32 ? "mixed" : "rain";
+  if (code >= 80 && code <= 82) return temp <= 32 ? "mixed" : "rain";
+
+  // The amount feed is authoritative for whether precipitation is plotted.
+  // Some forecast hours can carry a positive amount while the condition code
+  // says clear/cloudy; do not silently discard those measured forecast amounts.
+  if (snowfallCm > 0) return "snow";
+  if (precipitationMm > 0) return temp <= 32 ? "mixed" : "rain";
   return "none";
 }
 
