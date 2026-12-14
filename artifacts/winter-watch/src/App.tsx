@@ -320,8 +320,9 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
 }
 
 function wmoConditionLabel(code: number): string {
-  if (code === 0) return "Clear";
-  if (code === 1 || code === 2) return "Partly cloudy";
+  if (code === 0) return "Sunny";
+  if (code === 1) return "Mostly sunny";
+  if (code === 2) return "Mostly cloudy";
   if (code === 3) return "Cloudy";
   if (code === 45 || code === 48) return "Fog";
   if (code >= 95) return "Thunderstorms";
