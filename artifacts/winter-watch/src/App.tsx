@@ -34,6 +34,7 @@ interface HourPoint {
   type: PrecipType;
   weatherCode: number;
   precipProbability: number;
+  isDaylight: boolean;
   isPast: boolean;
 }
 
@@ -151,14 +152,14 @@ function createDayForecast(key: string, points: HourPoint[]): DayForecast {
   };
 }
 
-function WeatherIcon({ code }: { code: number }) {
+function WeatherIcon({ code, showRain = false }: { code: number; showRain?: boolean }) {
   const clear = code === 0;
   const partlyCloudy = code === 1 || code === 2;
   const cloudy = code === 3;
   const fog = code === 45 || code === 48;
   const snow = (code >= 71 && code <= 77) || code === 85 || code === 86;
   const thunder = code >= 95;
-  const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
+  const rain = showRain || (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
   return (
     <svg viewBox="0 0 48 48" width="34" height="34" fill="none" aria-hidden="true" className="drop-shadow-sm">
       {(clear || partlyCloudy) && <g transform={clear ? "translate(7 8)" : undefined}>
@@ -209,6 +210,12 @@ function getMetricStats(day: DayForecast | null, selection: PrecipSelection) {
  * Original values remain unchanged when they are already hourly-varying or
  * when the whole series is constant. Interpolated values are clamped to 0–100.
  */
+function normalizeProbabilityToFive(value: number): number {
+  const bounded = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  if (bounded <= 4) return 0;
+  return Math.min(100, Math.round(bounded / 5) * 5);
+}
+
 function interpolateRepeatedProbabilitySteps(values: number[]): number[] {
   if (values.length < 3) return values;
 
@@ -250,6 +257,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   url.searchParams.set("latitude", String(latitude));
   url.searchParams.set("longitude", String(longitude));
   url.searchParams.set("hourly", "snowfall,temperature_2m,precipitation,weather_code,precipitation_probability");
+  url.searchParams.set("daily", "sunrise,sunset");
   url.searchParams.set("temperature_unit", "fahrenheit");
   url.searchParams.set("timezone", "auto");
   url.searchParams.set("forecast_days", "15");
@@ -265,7 +273,14 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const temps: number[]  = json.hourly?.temperature_2m ?? [];
   const codes: number[]  = json.hourly?.weather_code ?? [];
   const rawProbabilities: number[] = json.hourly?.precipitation_probability ?? [];
-  const probabilities = interpolateRepeatedProbabilitySteps(rawProbabilities);
+  const dailyTimes: string[] = json.daily?.time ?? [];
+  const sunrises: string[] = json.daily?.sunrise ?? [];
+  const sunsets: string[] = json.daily?.sunset ?? [];
+  const daylightByDate = new Map(dailyTimes.map((date, index) => [
+    date,
+    { sunrise: sunrises[index] ? parseApiLocalTime(sunrises[index]) : null, sunset: sunsets[index] ? parseApiLocalTime(sunsets[index]) : null },
+  ]));
+  const probabilities = interpolateRepeatedProbabilitySteps(rawProbabilities).map(normalizeProbabilityToFive);
 
   const now = new Date();
   const dayKeys = new Set(getDayOptions(todayKey).map((day) => day.key));
@@ -278,12 +293,14 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
     // Parse them as local time instead of letting Date treat them as UTC.
     const time = parseApiLocalTime(times[i]);
     const temp   = temps[i] ?? 32;
-    const type = wmoToPrecipType(codes[i] ?? 0, temp);
+    const hourlySnowCm = snowCm[i] ?? 0;
+    const hourlyPrecipMm = precipMm[i] ?? 0;
+    const type = wmoToPrecipType(codes[i] ?? 0, temp, hourlyPrecipMm, hourlySnowCm);
     const inches = type === "snow"
-      ? cmToInches(snowCm[i] ?? 0)
+      ? cmToInches(hourlySnowCm)
       : type === "none"
         ? 0
-        : mmToInches(precipMm[i] ?? 0);
+        : mmToInches(hourlyPrecipMm);
     const isPast = time <= now;
     const points = groupedPoints.get(key) ?? [];
     points.push({
@@ -292,7 +309,18 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
       precip: inches,
       type,
       weatherCode: codes[i] ?? 0,
-      precipProbability: probabilities[i] ?? 0,
+      isDaylight: (() => {
+        const sun = daylightByDate.get(key);
+        return !!sun?.sunrise && !!sun?.sunset && time >= sun.sunrise && time < sun.sunset;
+      })(),
+      // Enforce consistency between the hourly amount, displayed condition, and chance.
+      // Zero amount always means 0%; positive amounts retain the normalized forecast chance.
+      precipProbability: enforceHourlyPrecipitationChance(
+        probabilities[i] ?? 0,
+        inches,
+        codes[i] ?? 0,
+        type,
+      ),
       isPast,
     });
     groupedPoints.set(key, points);
@@ -304,33 +332,46 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   return { days, lastUpdated: new Date() };
 }
 
-function wmoConditionLabel(code: number, amount = 0, type: PrecipType = "none"): string {
-  const isRain = type === "rain" || (type === "none" && ((code >= 51 && code <= 55) || (code >= 61 && code <= 65) || (code >= 80 && code <= 82)));
-  if (isRain && amount > 0) {
-    if (amount < 0.1) return "Drizzle";
-    if (amount < 0.25) return "Light rain";
-    if (amount < 0.5) return "Rain";
-    return "Heavy rain";
-  }
-  if (code === 0) return "Clear";
-  if (code === 1 || code === 2) return "Partly cloudy";
+function wmoConditionLabel(code: number, isDaylight = true): string {
+  if (code === 0) return isDaylight ? "Sunny" : "Clear";
+  if (code === 1) return isDaylight ? "Mostly sunny" : "Mostly clear";
+  if (code === 2) return "Mostly cloudy";
   if (code === 3) return "Cloudy";
   if (code === 45 || code === 48) return "Fog";
-  if (code >= 51 && code <= 55) return "Drizzle";
-  if ([56, 57, 66, 67].includes(code)) return "Freezing precipitation";
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return "Rain";
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "Snow";
   if (code >= 95) return "Thunderstorms";
-  return "No precipitation";
+  // The weather code describes precipitation here, not the sky condition.
+  // Use a neutral sky description instead of labels such as Drizzle or Light rain.
+  if ((code >= 51 && code <= 82) || code === 85 || code === 86) return "Cloudy";
+  return "Cloudy";
 }
 
-function wmoToPrecipType(code: number, temp: number): PrecipType {
-  if ([0,1,2,3].includes(code)) return "none";
+function enforceHourlyPrecipitationChance(
+  probability: number,
+  amount: number,
+  code: number,
+  type: PrecipType,
+): number {
+  if (!(amount > 0)) return 0;
+  return normalizeProbabilityToFive(probability);
+}
+
+function wmoToPrecipType(
+  code: number,
+  temp: number,
+  precipitationMm = 0,
+  snowfallCm = 0,
+): PrecipType {
   if ([56, 57, 66, 67].includes(code)) return "ice";
-  if (code >= 71 && code <= 77)  return "snow";
-  if (code >= 85 && code <= 86)  return "snow";
-  if (code >= 51 && code <= 67)  return temp <= 32 ? "mixed" : "rain";
-  if (code >= 80 && code <= 82)  return temp <= 32 ? "mixed" : "rain";
+  if (code >= 71 && code <= 77) return "snow";
+  if (code >= 85 && code <= 86) return "snow";
+  if (code >= 51 && code <= 65) return temp <= 32 ? "mixed" : "rain";
+  if (code >= 80 && code <= 82) return temp <= 32 ? "mixed" : "rain";
+
+  // The amount feed is authoritative for whether precipitation is plotted.
+  // Some forecast hours can carry a positive amount while the condition code
+  // says clear/cloudy; do not silently discard those measured forecast amounts.
+  if (snowfallCm > 0) return "snow";
+  if (precipitationMm > 0) return temp <= 32 ? "mixed" : "rain";
   return "none";
 }
 
@@ -454,9 +495,9 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
   const tempPts = hasGraphData
     ? points.map((p, i) => ({ x: ptX(i, n), y: tempY(p.temp, tempMin, tempMax) }))
     : [];
-  // Plot raw hourly probabilities on a continuous 0–100% scale.
-  // Every value from 1% through 99% maps proportionally; do not average,
-  // round, bucket, or snap hourly values before plotting.
+  // Plot hourly precipitation probability in 5-percentage-point increments.
+  // Values at or below 4% are treated as 0%; all other values round to the
+  // nearest 5% so the graph and selected-hour data card always agree.
   const precipPts = hasGraphData
     ? points.map((point, i) => ({
         x: ptX(i, n),
@@ -490,13 +531,11 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
           <div className="min-w-0">
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.precip, selectedHour.type)} · {Math.round(selectedHour.temp)}°</p>
+            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.isDaylight)} · {Math.round(selectedHour.temp)}°</p>
           </div>
           <div className="shrink-0 text-right">
             <p className="text-sm font-semibold">This hour: {Math.round(selectedHour.precipProbability)}%</p>
             <p className="text-[10px] text-slate-300">Daily chance: {Math.round(dailyProbability)}%</p>
-            <p className="mt-1 text-sm font-semibold">{intensityFor(selectedHour.precip)?.label ?? "None"}</p>
-            <p className="text-[10px] text-slate-300">Precipitation intensity</p>
           </div>
         </div>
       )}
@@ -508,7 +547,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           >
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
             <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
-            <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.precip, selectedHour.type)} · {Math.round(selectedHour.temp)}°</p>
+            <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
           </div>
         )}
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
@@ -551,21 +590,22 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         // A rain probability can exist while the hourly weather code is clear.
         // In that probability-only case, use the rain color rather than grey.
         const segmentType: PrecipType = knownSegmentType !== "none" ? knownSegmentType : hasProbability ? "rain" : "none";
-        const { cp1, cp2 } = catmullControlPoints(precipPts, i);
-        const segPath = `M ${f(precipPts[i].x)} ${f(precipPts[i].y)} C ${f(cp1.x)} ${f(cp1.y)}, ${f(cp2.x)} ${f(cp2.y)}, ${f(precipPts[i+1].x)} ${f(precipPts[i+1].y)}`;
+        // Keep precipitation-chance changes angular: connect each hourly value
+        // with a straight diagonal segment and preserve a sharp corner at every hour.
+        const segPath = `M ${f(precipPts[i].x)} ${f(precipPts[i].y)} L ${f(precipPts[i+1].x)} ${f(precipPts[i+1].y)}`;
         const baseline = TP + CH;
         const areaPath = `${segPath} L ${f(precipPts[i + 1].x)} ${f(baseline)} L ${f(precipPts[i].x)} ${f(baseline)} Z`;
         if (p.precip <= 0 && next.precip <= 0) {
           return <path vectorEffect="non-scaling-stroke" key={`pr-dry-${i}`} d={segPath} fill="none"
             stroke={hasProbability && segmentType !== "none" ? PRECIP_COLORS[segmentType] : noPrecipitationColor}
-            strokeWidth="2.4" strokeLinecap="round" clipPath="url(#chart-plot-clip)" />;
+            strokeWidth="2.4" strokeLinecap="butt" strokeLinejoin="miter" clipPath="url(#chart-plot-clip)" />;
         }
         return (
           <g key={`pr-${i}`} clipPath="url(#chart-plot-clip)">
             <path d={areaPath} fill={PRECIP_COLORS[segmentType]} opacity="0.16" />
             <path vectorEffect="non-scaling-stroke" d={segPath} fill="none"
               stroke={PRECIP_COLORS[segmentType]}
-              strokeWidth="2.4" strokeLinecap="round" />
+              strokeWidth="2.4" strokeLinecap="butt" strokeLinejoin="miter" />
           </g>
         );
       })}
@@ -1044,7 +1084,7 @@ export default function App() {
                           </span>
                           <span className="text-[10px] leading-none opacity-75">{date.getDate()}</span>
                           <span className="my-1 text-[25px] leading-none" aria-hidden="true">
-                            {forecast ? <WeatherIcon code={forecast.weatherCode} /> : "—"}
+                            {forecast ? <WeatherIcon code={forecast.weatherCode} showRain={(forecast.precipProbability ?? 0) > 30} /> : "—"}
                           </span>
                           <span className="text-sm font-bold leading-none">
                             {forecast?.high != null ? `${forecast.high}°` : "—"}
