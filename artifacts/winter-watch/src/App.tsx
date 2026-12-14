@@ -633,7 +633,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         </text>
       )}
       {mode === "intensity" && ["Extreme", "Heavy", "Medium", "Light"].map((label, index) => {
-        const y = TP + (index * CH / 4) + 2.5;
+        const y = TP + (index * CH / 4) + 2.5 + (CH / 8 - 1.25);
         return <text key={label} x={LP - 5} y={y} textAnchor="end"
           fontSize="6.5" fill="#cbd5e1" opacity="0.9">{label}</text>;
       })}
