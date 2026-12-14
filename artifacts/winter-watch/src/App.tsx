@@ -697,7 +697,6 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
               <>
                 <p className="text-sm font-semibold leading-tight">{intensityFor(selectedHour.precip)?.label ?? "No precipitation"}</p>
                 <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{Math.round(selectedHour.temp)}° · {Math.round(selectedHour.precipProbability)}%</p>
-                <p className="whitespace-nowrap text-[10px] text-slate-200">UV {selectedHour.uvIndex == null ? "—" : Number(selectedHour.uvIndex.toFixed(1))} · {uvRiskLabel(selectedHour.uvIndex)}</p>
               </>
             ) : (
               <>
@@ -1504,7 +1503,7 @@ function CurrentConditions({
         </div>
         {conditions && (
           <div className="flex flex-col items-center gap-1 text-center">
-            <WeatherIcon code={conditions.weatherCode} showRain={conditions.weatherCode >= 51 && conditions.weatherCode <= 82} />
+            <WeatherIcon code={conditions.weatherCode} />
             <p className="text-sm font-semibold text-white">{conditionLabel}</p>
           </div>
         )}
