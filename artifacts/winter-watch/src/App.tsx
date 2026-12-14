@@ -301,7 +301,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
       type,
       weatherCode: codes[i] ?? 0,
       // Enforce consistency between the hourly amount, displayed condition, and chance.
-      // Zero amount always means 0%; an hour labeled Drizzle is capped at 20%.
+      // Zero amount always means 0%; positive amounts retain the normalized forecast chance.
       precipProbability: enforceHourlyPrecipitationChance(
         probabilities[i] ?? 0,
         inches,
@@ -319,24 +319,16 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   return { days, lastUpdated: new Date() };
 }
 
-function wmoConditionLabel(code: number, amount = 0, type: PrecipType = "none"): string {
-  const isRain = type === "rain" || (type === "none" && ((code >= 51 && code <= 55) || (code >= 61 && code <= 65) || (code >= 80 && code <= 82)));
-  if (isRain && amount > 0) {
-    if (amount < 0.1) return "Drizzle";
-    if (amount < 0.25) return "Light rain";
-    if (amount < 0.5) return "Rain";
-    return "Heavy rain";
-  }
+function wmoConditionLabel(code: number): string {
   if (code === 0) return "Clear";
   if (code === 1 || code === 2) return "Partly cloudy";
   if (code === 3) return "Cloudy";
   if (code === 45 || code === 48) return "Fog";
-  if (code >= 51 && code <= 55) return "Drizzle";
-  if ([56, 57, 66, 67].includes(code)) return "Freezing precipitation";
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return "Rain";
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "Snow";
   if (code >= 95) return "Thunderstorms";
-  return "No precipitation";
+  // The weather code describes precipitation here, not the sky condition.
+  // Use a neutral sky description instead of labels such as Drizzle or Light rain.
+  if ((code >= 51 && code <= 82) || code === 85 || code === 86) return "Cloudy";
+  return "Cloudy";
 }
 
 function enforceHourlyPrecipitationChance(
@@ -525,7 +517,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-white/25 bg-slate-400/20 px-3 py-2.5 text-white">
           <div className="min-w-0">
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.precip, selectedHour.type)} · {Math.round(selectedHour.temp)}°</p>
+            <p className="mt-0.5 truncate text-xs text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
           </div>
           <div className="shrink-0 text-right">
             <p className="text-sm font-semibold">This hour: {Math.round(selectedHour.precipProbability)}%</p>
@@ -541,7 +533,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           >
             <p className="text-sm font-bold leading-tight">{selectedHour.label}</p>
             <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
-            <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{selectedHour.precipProbability > 20 && selectedHour.precip <= 0 ? "Drizzle" : wmoConditionLabel(selectedHour.weatherCode, selectedHour.precip, selectedHour.type)} · {Math.round(selectedHour.temp)}°</p>
+            <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode)} · {Math.round(selectedHour.temp)}°</p>
           </div>
         )}
     <svg className="hourly-weather-chart" viewBox={`0 0 ${VW} ${VH}`} width="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: "visible" }}>
