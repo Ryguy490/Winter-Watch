@@ -676,7 +676,30 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         const historicalEnd = lastPastIdx;
         const historicalPath = historicalEnd >= 1 ? buildTemperaturePath(0, historicalEnd) : "";
         const futureStart = Math.max(0, historicalEnd);
-        const futurePath = futureStart < n - 1 ? buildTemperaturePath(futureStart, n - 1) : "";
+        let futurePath = "";
+        if (futureStart < n - 1) {
+          const { cp1, cp2 } = catmullControlPoints(tempPts, futureStart);
+          const p0 = tempPts[futureStart];
+          const p3 = tempPts[futureStart + 1];
+          // Leave a small clear gap after the rounded historical dash cap.
+          // This prevents the future stroke from covering the cap at the join.
+          const t = Math.min(0.35, 2.5 / Math.max(1, p3.x - p0.x));
+          const mix = (a: { x: number; y: number }, b: { x: number; y: number }, ratio: number) => ({
+            x: a.x + (b.x - a.x) * ratio,
+            y: a.y + (b.y - a.y) * ratio,
+          });
+          const a = mix(p0, cp1, t);
+          const b = mix(cp1, cp2, t);
+          const c = mix(cp2, p3, t);
+          const d = mix(a, b, t);
+          const e = mix(b, c, t);
+          const start = mix(d, e, t);
+          futurePath = `M ${f(start.x)} ${f(start.y)} C ${f(e.x)} ${f(e.y)}, ${f(c.x)} ${f(c.y)}, ${f(p3.x)} ${f(p3.y)}`;
+          for (let i = futureStart + 1; i < n - 1; i++) {
+            const controls = catmullControlPoints(tempPts, i);
+            futurePath += ` C ${f(controls.cp1.x)} ${f(controls.cp1.y)}, ${f(controls.cp2.x)} ${f(controls.cp2.y)}, ${f(tempPts[i + 1].x)} ${f(tempPts[i + 1].y)}`;
+          }
+        }
         return (
           <>
             {futurePath && (
