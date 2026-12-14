@@ -114,6 +114,56 @@ function getDayOptions(todayKey: string): DayOption[] {
   });
 }
 
+/**
+ * Estimate the chance of measurable precipitation at any point during the day.
+ * Consecutive positive-probability hours are grouped into one weather event,
+ * because adjacent forecast hours are correlated rather than independent.
+ * Within each event, duration adds a diminishing probability increase.
+ * Separate event windows are then combined as distinct opportunities.
+ */
+function estimateDailyPrecipitationProbability(points: HourPoint[]): number {
+  if (points.length === 0) return 0;
+
+  const isCompletedDay = points.every((point) => point.isPast);
+  const didPrecipitate = points.some((point) => point.precip > 0);
+  if (isCompletedDay) return didPrecipitate ? 100 : 0;
+  if (points.some((point) => point.isPast && point.precip > 0)) return 100;
+
+  let probabilityOfNoRain = 1;
+  let index = 0;
+
+  while (index < points.length) {
+    if (points[index].isPast || points[index].precipProbability <= 0) {
+      index++;
+      continue;
+    }
+
+    let eventLength = 0;
+    let eventPeakProbability = 0;
+    while (
+      index < points.length &&
+      !points[index].isPast &&
+      points[index].precipProbability > 0
+    ) {
+      eventLength++;
+      eventPeakProbability = Math.max(eventPeakProbability, points[index].precipProbability);
+      index++;
+    }
+
+    // Each additional consecutive hour contributes only one-third of a
+    // fully independent opportunity. Four hours therefore count as two
+    // effective opportunities: 40% becomes approximately 64%, not 87%.
+    const effectiveOpportunities = 1 + Math.min(2, (eventLength - 1) / 3);
+    const eventProbability = 1 - Math.pow(
+      1 - eventPeakProbability / 100,
+      effectiveOpportunities,
+    );
+    probabilityOfNoRain *= 1 - eventProbability;
+  }
+
+  return normalizeProbabilityToFive((1 - probabilityOfNoRain) * 100);
+}
+
 function createDayForecast(key: string, points: HourPoint[]): DayForecast {
   const totals: PrecipTotals = { rain: 0, mixed: 0, snow: 0, ice: 0, total: 0 };
   const temperatures = points.map((point) => point.temp);
@@ -148,7 +198,7 @@ function createDayForecast(key: string, points: HourPoint[]): DayForecast {
     high: temperatures.length ? Math.round(Math.max(...temperatures)) : null,
     low: temperatures.length ? Math.round(Math.min(...temperatures)) : null,
     weatherCode,
-    precipProbability: isCompletedDay ? (didPrecipitate ? 100 : 0) : points.length ? Math.max(...points.map((point) => point.precipProbability)) : 0,
+    precipProbability: estimateDailyPrecipitationProbability(points),
   };
 }
 
