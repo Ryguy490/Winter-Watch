@@ -34,6 +34,7 @@ interface HourPoint {
   type: PrecipType;
   weatherCode: number;
   precipProbability: number;
+  uvIndex: number | null;
   isDaylight: boolean;
   isPast: boolean;
 }
@@ -58,8 +59,24 @@ interface DayForecast {
   precipProbability: number;
 }
 
+interface CurrentConditionsData {
+  temperature: number;
+  feelsLike: number;
+  weatherCode: number;
+  isDay: boolean;
+  uvIndex: number | null;
+}
+
+interface PrecipitationQuarterHour {
+  time: Date;
+  rateInchesPerHour: number;
+  type: PrecipType;
+}
+
 interface SnowData {
   days: DayForecast[];
+  currentConditions: CurrentConditionsData | null;
+  nextPrecipitation15Min: PrecipitationQuarterHour[];
   lastUpdated: Date;
 }
 
@@ -306,7 +323,9 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("latitude", String(latitude));
   url.searchParams.set("longitude", String(longitude));
-  url.searchParams.set("hourly", "snowfall,temperature_2m,precipitation,weather_code,precipitation_probability");
+  url.searchParams.set("current", "temperature_2m,apparent_temperature,weather_code,is_day");
+  url.searchParams.set("hourly", "snowfall,temperature_2m,precipitation,weather_code,precipitation_probability,uv_index");
+  url.searchParams.set("minutely_15", "precipitation,snowfall,weather_code");
   url.searchParams.set("daily", "sunrise,sunset");
   url.searchParams.set("temperature_unit", "fahrenheit");
   url.searchParams.set("timezone", "auto");
@@ -323,6 +342,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const temps: number[]  = json.hourly?.temperature_2m ?? [];
   const codes: number[]  = json.hourly?.weather_code ?? [];
   const rawProbabilities: number[] = json.hourly?.precipitation_probability ?? [];
+  const uvIndices: number[] = json.hourly?.uv_index ?? [];
   const dailyTimes: string[] = json.daily?.time ?? [];
   const sunrises: string[] = json.daily?.sunrise ?? [];
   const sunsets: string[] = json.daily?.sunset ?? [];
@@ -333,6 +353,53 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const probabilities = interpolateRepeatedProbabilitySteps(rawProbabilities).map(normalizeProbabilityToFive);
 
   const now = new Date();
+  const current = json.current;
+  const currentConditions: CurrentConditionsData | null =
+    current && Number.isFinite(current.temperature_2m) &&
+    Number.isFinite(current.apparent_temperature) && Number.isFinite(current.weather_code)
+      ? {
+          temperature: current.temperature_2m,
+          feelsLike: current.apparent_temperature,
+          weatherCode: current.weather_code,
+          isDay: current.is_day === 1,
+          uvIndex: (() => {
+            if (!times.length || !uvIndices.length) return null;
+            let nearest = 0;
+            let distance = Infinity;
+            for (let i = 0; i < times.length; i++) {
+              const delta = Math.abs(parseApiLocalTime(times[i]).getTime() - now.getTime());
+              if (delta < distance) { distance = delta; nearest = i; }
+            }
+            return Number.isFinite(uvIndices[nearest]) ? uvIndices[nearest] : null;
+          })(),
+        }
+      : null;
+
+  const quarterTimes: string[] = json.minutely_15?.time ?? [];
+  const quarterPrecip: number[] = json.minutely_15?.precipitation ?? [];
+  const quarterSnow: number[] = json.minutely_15?.snowfall ?? [];
+  const quarterCodes: number[] = json.minutely_15?.weather_code ?? [];
+  const quarterEnd = now.getTime() + 3 * 60 * 60 * 1000;
+  const nextPrecipitation15Min: PrecipitationQuarterHour[] = quarterTimes
+    .map((value, index) => {
+      const time = parseApiLocalTime(value);
+      const precipitationMm = quarterPrecip[index] ?? 0;
+      const snowfallCm = quarterSnow[index] ?? 0;
+      let nearest = 0;
+      let distance = Infinity;
+      for (let i = 0; i < times.length; i++) {
+        const delta = Math.abs(parseApiLocalTime(times[i]).getTime() - time.getTime());
+        if (delta < distance) { distance = delta; nearest = i; }
+      }
+      const type = wmoToPrecipType(quarterCodes[index] ?? 0, temps[nearest] ?? 32, precipitationMm, snowfallCm);
+      const rateInchesPerHour = type === "snow"
+        ? cmToInches(snowfallCm * 4)
+        : type === "none" ? 0 : mmToInches(precipitationMm * 4);
+      return { time, rateInchesPerHour, type };
+    })
+    .filter((point) => point.time.getTime() >= now.getTime() - 60_000 && point.time.getTime() < quarterEnd)
+    .slice(0, 12);
+
   const dayKeys = new Set(getDayOptions(todayKey).map((day) => day.key));
   const groupedPoints = new Map<string, HourPoint[]>();
 
@@ -372,6 +439,7 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
         type,
         isPast,
       ),
+      uvIndex: Number.isFinite(uvIndices[i]) ? uvIndices[i] : null,
       isPast,
     });
     groupedPoints.set(key, points);
@@ -380,7 +448,31 @@ async function fetchSnowData(todayKey: string, latitude: number, longitude: numb
   const days = getDayOptions(todayKey).map((day) =>
     createDayForecast(day.key, groupedPoints.get(day.key) ?? [])
   );
-  return { days, lastUpdated: new Date() };
+  return { days, currentConditions, nextPrecipitation15Min, lastUpdated: new Date() };
+}
+
+function uvRiskLabel(value: number | null): string {
+  if (value == null || !Number.isFinite(value)) return "Unavailable";
+  if (value < 3) return "Low";
+  if (value < 6) return "Moderate";
+  if (value < 8) return "High";
+  if (value < 11) return "Very High";
+  return "Extreme";
+}
+
+function intensityLabel(rate: number): string | null {
+  if (rate <= 0) return null;
+  if (rate > 1.0) return "Extreme";
+  if (rate > 0.3) return "Heavy";
+  if (rate > 0.1) return "Medium";
+  return "Light";
+}
+
+function intensityRateColor(rate: number): string {
+  if (rate > 1.0) return "#ec4899";
+  if (rate > 0.3) return "#d946ef";
+  if (rate > 0.1) return "#a78bfa";
+  return "#60a5fa";
 }
 
 function wmoConditionLabel(code: number, isDaylight = true): string {
@@ -605,11 +697,13 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
               <>
                 <p className="text-sm font-semibold leading-tight">{intensityFor(selectedHour.precip)?.label ?? "No precipitation"}</p>
                 <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{Math.round(selectedHour.temp)}° · {Math.round(selectedHour.precipProbability)}%</p>
+                <p className="whitespace-nowrap text-[10px] text-slate-200">UV {selectedHour.uvIndex == null ? "—" : Number(selectedHour.uvIndex.toFixed(1))} · {uvRiskLabel(selectedHour.uvIndex)}</p>
               </>
             ) : (
               <>
                 <p className="text-sm font-semibold leading-tight">{Math.round(selectedHour.precipProbability)}%</p>
                 <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-200">{wmoConditionLabel(selectedHour.weatherCode, selectedHour.isDaylight)} · {Math.round(selectedHour.temp)}°</p>
+                <p className="whitespace-nowrap text-[10px] text-slate-200">UV {selectedHour.uvIndex == null ? "—" : Number(selectedHour.uvIndex.toFixed(1))} · {uvRiskLabel(selectedHour.uvIndex)}</p>
               </>
             )}
           </div>
@@ -1182,6 +1276,11 @@ export default function App() {
         )}
       </div>
 
+      {/* Current conditions: live observation and short-range precipitation */}
+      {data && (
+        <CurrentConditions conditions={data.currentConditions} precipitation={data.nextPrecipitation15Min} />
+      )}
+
       {/* Stats card */}
       <div className="w-full rounded-2xl border border-border p-6 mb-5 shadow-lg"
         style={{ background: "rgba(10,22,44,0.88)", backdropFilter: "blur(8px)" }}>
@@ -1377,6 +1476,88 @@ export default function App() {
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────────
+function CurrentConditions({
+  conditions,
+  precipitation,
+}: {
+  conditions: CurrentConditionsData | null;
+  precipitation: PrecipitationQuarterHour[];
+}) {
+  const hasPrecipitationSoon = precipitation.some((point) => point.rateInchesPerHour > 0);
+  const conditionLabel = conditions
+    ? wmoConditionLabel(conditions.weatherCode, conditions.isDay)
+    : "Conditions unavailable";
+
+  return (
+    <section aria-label="Current conditions"
+      className="w-full rounded-2xl border border-white/22 p-4 mb-5 shadow-lg"
+      style={{ background: "rgba(10,22,44,0.88)", backdropFilter: "blur(8px)" }}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Current conditions</p>
+          {conditions ? (
+            <>
+              <p className="mt-1 text-4xl font-bold leading-none text-white tabular-nums">{Math.round(conditions.temperature)}°</p>
+              <p className="mt-1 text-sm text-slate-300">Feels like {Math.round(conditions.feelsLike)}°</p>
+            </>
+          ) : <p className="mt-2 text-sm text-slate-300">Current conditions unavailable</p>}
+        </div>
+        {conditions && (
+          <div className="flex flex-col items-center gap-1 text-center">
+            <WeatherIcon code={conditions.weatherCode} showRain={conditions.weatherCode >= 51 && conditions.weatherCode <= 82} />
+            <p className="text-sm font-semibold text-white">{conditionLabel}</p>
+          </div>
+        )}
+      </div>
+      {conditions && (
+        <div className="mt-3 border-t border-white/15 pt-3">
+          <p className="text-sm font-medium text-slate-200">
+            UV {conditions.uvIndex == null ? "—" : Number(conditions.uvIndex.toFixed(1))}
+            <span className="mx-1 text-slate-500">·</span>{uvRiskLabel(conditions.uvIndex)}
+          </p>
+        </div>
+      )}
+      {hasPrecipitationSoon && (
+        <div className="mt-4 border-t border-white/15 pt-3">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-xs font-semibold text-slate-200">Precipitation · next 3 hours</p>
+            <p className="text-[10px] text-slate-400">15-minute intervals</p>
+          </div>
+          <div className="flex h-20 items-end gap-1" role="img" aria-label="Precipitation intensity forecast in twelve 15-minute intervals">
+            {precipitation.map((point, index) => {
+              const label = intensityLabel(point.rateInchesPerHour);
+              const height = Math.max(3, Math.min(100, point.rateInchesPerHour / 1.2 * 100));
+              return (
+                <div key={point.time.getTime() + "-" + index} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+                  <div className="w-full rounded-t-sm"
+                    title={formatTime(point.time) + " · " + (label ?? "No precipitation")}
+                    style={{
+                      height: (label ? height : 2) + "%",
+                      minHeight: label ? "3px" : "1px",
+                      background: label ? intensityRateColor(point.rateInchesPerHour) : "rgba(148,163,184,0.22)",
+                      opacity: label ? 0.95 : 0.45,
+                    }} />
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-1 flex justify-between text-[10px] text-slate-400">
+            <span>Now</span><span>+1 hr</span><span>+2 hr</span><span>+3 hr</span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+            {(["Light", "Medium", "Heavy", "Extreme"] as const).map((label) => {
+              const color = label === "Light" ? "#60a5fa" : label === "Medium" ? "#a78bfa" : label === "Heavy" ? "#d946ef" : "#ec4899";
+              return <span key={label} className="flex items-center gap-1 text-[10px] text-slate-300">
+                <span className="h-2 w-2 rounded-sm" style={{ background: color }} />{label}
+              </span>;
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function StatRow({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex items-baseline justify-between">
