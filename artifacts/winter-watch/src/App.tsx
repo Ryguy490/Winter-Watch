@@ -923,7 +923,9 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
           style={{ transition: "transform 90ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
           <line x1="0" y1={TP} x2="0" y2={TP + CH}
             stroke={selectedHour && selectedHour.type !== "none"
-              ? PRECIP_COLORS[selectedHour.type]
+              ? mode === "intensity"
+                ? precipitationIntensityShade(selectedHour.type, selectedHour.precip)
+                : PRECIP_COLORS[selectedHour.type]
               : selectedHour && selectedHour.precipProbability > 0
                 ? PRECIP_COLORS.rain
                 : noPrecipitationColor}
@@ -932,7 +934,9 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
             cy={mode === "intensity" ? Math.max(TP, Math.min(TP + CH, TP + CH - Math.max(0, CH * Math.min((selectedHour?.precip ?? 0) / 1.0, 1)))) : Math.max(TP, Math.min(TP + CH, tempPts[selectedHourIndex]?.y ?? TP + CH / 2))}
             r="4.5"
             fill={selectedHour && selectedHour.type !== "none"
-              ? PRECIP_COLORS[selectedHour.type]
+              ? mode === "intensity"
+                ? precipitationIntensityShade(selectedHour.type, selectedHour.precip)
+                : PRECIP_COLORS[selectedHour.type]
               : selectedHour && selectedHour.precipProbability > 0
                 ? PRECIP_COLORS.rain
                 : noPrecipitationColor}
