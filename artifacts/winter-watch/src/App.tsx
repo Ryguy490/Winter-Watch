@@ -1224,9 +1224,9 @@ export default function App() {
           <p className="text-sm" style={{ color: "#93c5fd" }}>
             {isCurrentLocation ? (location.region ? `${location.name}, ${location.region}` : location.name) : `${location.name} · ${location.region}`}
           </p>
-          {!isCurrentLocation && (
-            <p className="mt-1 text-[10px] text-slate-400">{locationStatus}</p>
-          )}
+          <p className="mt-1 text-[10px] text-slate-400">
+            {isCurrentLocation ? "Using your location" : locationStatus}
+          </p>
         </div>
       </div>
 
