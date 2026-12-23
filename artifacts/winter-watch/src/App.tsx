@@ -1054,7 +1054,9 @@ export default function App() {
           reverseUrl.searchParams.set("format", "jsonv2");
           reverseUrl.searchParams.set("lat", String(latitude));
           reverseUrl.searchParams.set("lon", String(longitude));
-          reverseUrl.searchParams.set("zoom", "10");
+          // Use neighborhood/town-level reverse geocoding. Zoom 10 is too coarse
+          // and frequently resolves rural locations to their county boundary.
+          reverseUrl.searchParams.set("zoom", "14");
           reverseUrl.searchParams.set("addressdetails", "1");
           const response = await fetch(reverseUrl.toString(), {
             headers: { Accept: "application/json" },
@@ -1062,15 +1064,17 @@ export default function App() {
           if (!response.ok) throw new Error("Reverse geocoding failed");
           const result = await response.json();
           const address = result.address ?? {};
+          // Prefer actual populated places over administrative areas. In particular,
+          // do not fall back to a county/municipality name when the nearest town exists.
           const townName =
+            address.city ||
             address.town ||
             address.village ||
-            address.city ||
-            address.municipality ||
             address.hamlet ||
             address.suburb ||
             address.city_district ||
-            result.name;
+            (result.addresstype !== "county" && result.addresstype !== "state" &&
+             result.addresstype !== "administrative" ? result.name : null);
           if (locationSelectionRef.current === locationRequestId) {
             setLocation((current) => ({
               ...current,
