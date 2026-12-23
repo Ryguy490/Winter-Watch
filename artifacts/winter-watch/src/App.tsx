@@ -1222,7 +1222,7 @@ export default function App() {
             <h1 className="text-2xl font-bold tracking-tight text-white">Winter Watch</h1>
           </div>
           <p className="text-sm" style={{ color: "#93c5fd" }}>
-            {isCurrentLocation ? location.name : `${location.name} · ${location.region}`}
+            {isCurrentLocation ? (location.region ? `${location.name}, ${location.region}` : location.name) : `${location.name} · ${location.region}`}
           </p>
           {!isCurrentLocation && (
             <p className="mt-1 text-[10px] text-slate-400">{locationStatus}</p>
