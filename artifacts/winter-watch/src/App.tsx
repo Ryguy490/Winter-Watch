@@ -89,6 +89,21 @@ const PRECIP_COLORS: Record<PrecipType, string> = {
   none:  "#1e3a5f",
 };
 
+// Keep precipitation type as the hue while using lighter tints for lighter
+// rates and the original type color for heavier rates.
+function precipitationIntensityShade(type: PrecipType, rateInchesPerHour: number): string {
+  const base = PRECIP_COLORS[type];
+  if (type === "none" || rateInchesPerHour <= 0) return base;
+  const lightness = rateInchesPerHour > 1.0 ? 0
+    : rateInchesPerHour > 0.3 ? 0.16
+    : rateInchesPerHour > 0.1 ? 0.34
+    : 0.56;
+  const hex = base.replace("#", "");
+  const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
+  const shaded = channels.map((channel) => Math.round(channel + (255 - channel) * lightness));
+  return `#${shaded.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
 const LEGEND_ITEMS: { type: PrecipType; label: string }[] = [
   { type: "rain",  label: "Rain"  },
   { type: "mixed", label: "Mixed" },
@@ -791,7 +806,7 @@ function WeatherChart({ points, mode, dailyProbability }: { points: HourPoint[];
         return <rect key={`intensity-${i}`}
           x={barCenterX - barWidth / 2} y={TP + CH - barHeight}
           width={barWidth} height={barHeight} rx="1.2"
-          fill={PRECIP_COLORS[point.type]} opacity="0.95" />;
+          fill={precipitationIntensityShade(point.type, point.precip)} opacity="0.98" />;
         })}
       </g>}
       {mode === "intensity" && hasGraphData && points.every((point) => point.precip <= 0) && (
@@ -1558,7 +1573,7 @@ function CurrentConditions({
                       style={{
                         height: (active ? height : 2) + "%",
                         minHeight: active ? "4px" : "1px",
-                        background: active ? "rgba(226,232,240,0.9)" : "rgba(148,163,184,0.22)",
+                        background: active ? precipitationIntensityShade(point.type, point.rateInchesPerHour) : "rgba(148,163,184,0.22)",
                       }} />
                   </div>
                 );
