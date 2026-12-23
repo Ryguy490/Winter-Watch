@@ -1054,7 +1054,9 @@ export default function App() {
           reverseUrl.searchParams.set("format", "jsonv2");
           reverseUrl.searchParams.set("lat", String(latitude));
           reverseUrl.searchParams.set("lon", String(longitude));
-          reverseUrl.searchParams.set("zoom", "10");
+          // Use a street/locality-level reverse lookup so Nominatim is less
+          // likely to return only a county or broad administrative district.
+          reverseUrl.searchParams.set("zoom", "14");
           reverseUrl.searchParams.set("addressdetails", "1");
           const response = await fetch(reverseUrl.toString(), {
             headers: { Accept: "application/json" },
@@ -1062,24 +1064,27 @@ export default function App() {
           if (!response.ok) throw new Error("Reverse geocoding failed");
           const result = await response.json();
           const address = result.address ?? {};
+          // Prefer an actual populated place. Do not fall back to county,
+          // state, road, or the reverse-geocoder's arbitrary object name.
           const townName =
+            address.city ||
             address.town ||
             address.village ||
-            address.city ||
-            address.municipality ||
             address.hamlet ||
+            address.municipality ||
             address.suburb ||
-            address.city_district ||
-            result.name;
+            address.locality ||
+            address.neighbourhood;
           if (locationSelectionRef.current === locationRequestId) {
             setLocation((current) => ({
               ...current,
-              name: townName || "your area",
+              name: townName || "Nearby",
+              region: "",
             }));
           }
         } catch {
           if (locationSelectionRef.current === locationRequestId) {
-            setLocation((current) => ({ ...current, name: "your area" }));
+            setLocation((current) => ({ ...current, name: "Nearby", region: "" }));
           }
         }
       },
@@ -1217,9 +1222,11 @@ export default function App() {
             <h1 className="text-2xl font-bold tracking-tight text-white">Winter Watch</h1>
           </div>
           <p className="text-sm" style={{ color: "#93c5fd" }}>
-            {isCurrentLocation ? `Your Location · ${location.name}` : `${location.name} · ${location.region}`}
+            {isCurrentLocation ? location.name : `${location.name} · ${location.region}`}
           </p>
-          <p className="mt-1 text-[10px] text-slate-400">{locationStatus}</p>
+          {!isCurrentLocation && (
+            <p className="mt-1 text-[10px] text-slate-400">{locationStatus}</p>
+          )}
         </div>
       </div>
 
