@@ -1079,12 +1079,12 @@ export default function App() {
             setLocation((current) => ({
               ...current,
               name: townName || "Nearby",
-              region: "",
+              region: address["ISO3166-2-lvl4"]?.split("-").slice(-1)[0] || address.state || "",
             }));
           }
         } catch {
           if (locationSelectionRef.current === locationRequestId) {
-            setLocation((current) => ({ ...current, name: "Nearby", region: "" }));
+            setLocation((current) => ({ ...current, name: "Nearby" }));
           }
         }
       },
