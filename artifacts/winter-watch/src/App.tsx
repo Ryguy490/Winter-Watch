@@ -95,9 +95,9 @@ function precipitationIntensityShade(type: PrecipType, rateInchesPerHour: number
   const base = PRECIP_COLORS[type];
   if (type === "none" || rateInchesPerHour <= 0) return base;
   const lightness = rateInchesPerHour > 1.0 ? 0
-    : rateInchesPerHour > 0.3 ? 0.16
-    : rateInchesPerHour > 0.1 ? 0.34
-    : 0.56;
+    : rateInchesPerHour > 0.3 ? 0.28
+    : rateInchesPerHour > 0.1 ? 0.55
+    : 0.82;
   const hex = base.replace("#", "");
   const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
   const shaded = channels.map((channel) => Math.round(channel + (255 - channel) * lightness));
