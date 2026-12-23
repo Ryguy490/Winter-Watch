@@ -89,18 +89,17 @@ const PRECIP_COLORS: Record<PrecipType, string> = {
   none:  "#1e3a5f",
 };
 
-// Keep precipitation type as the hue while using lighter tints for lighter
-// rates and the original type color for heavier rates.
+// Keep precipitation type as the hue. Light and medium rates use the
+// original type color; heavy and extreme rates are progressively darkened.
 function precipitationIntensityShade(type: PrecipType, rateInchesPerHour: number): string {
   const base = PRECIP_COLORS[type];
   if (type === "none" || rateInchesPerHour <= 0) return base;
-  const lightness = rateInchesPerHour > 1.0 ? 0
-    : rateInchesPerHour > 0.3 ? 0.28
-    : rateInchesPerHour > 0.1 ? 0.55
-    : 0.82;
+  const shadeFactor = rateInchesPerHour > 1.0 ? 0.5
+    : rateInchesPerHour > 0.3 ? 0.75
+    : 1;
   const hex = base.replace("#", "");
   const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
-  const shaded = channels.map((channel) => Math.round(channel + (255 - channel) * lightness));
+  const shaded = channels.map((channel) => Math.round(channel * shadeFactor));
   return `#${shaded.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 }
 
