@@ -1571,13 +1571,15 @@ function CurrentConditions({
                 return (
                   <div key={point.time.getTime() + "-" + index}
                     className="flex h-full min-w-0 flex-1 items-end justify-center">
-                    <div className="w-full max-w-[6px] rounded-t-[2px] transition-[height] duration-500 ease-out"
-                      title={formatTime(point.time) + " · " + (active ? "Precipitation" : "No precipitation")}
-                      style={{
-                        height: (active ? height : 2) + "%",
-                        minHeight: active ? "4px" : "1px",
-                        background: active ? precipitationIntensityShade(point.type, point.rateInchesPerHour) : "rgba(148,163,184,0.22)",
-                      }} />
+                    <div className="relative h-full w-full max-w-[6px] overflow-hidden rounded-t-[2px] bg-slate-400/30"
+                      title={formatTime(point.time) + " · " + (active ? "Precipitation" : "No precipitation")}>
+                      <div className="absolute inset-x-0 bottom-0 rounded-t-[2px] transition-[height] duration-500 ease-out"
+                        style={{
+                          height: (active ? height : 0) + "%",
+                          minHeight: active ? "4px" : "0",
+                          background: precipitationIntensityShade(point.type, point.rateInchesPerHour),
+                        }} />
+                    </div>
                   </div>
                 );
               })}
