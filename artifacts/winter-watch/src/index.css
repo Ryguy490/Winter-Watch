@@ -100,9 +100,9 @@
   .hourly-weather-chart-wrap {
     width: 100vw;
     position: relative;
-    left: 50%;
+    left: calc(50% - 50vw);
     margin-left: 0;
-    transform: translateX(-50%);
+    transform: none;
   }
 }
 
