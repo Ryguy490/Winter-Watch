@@ -99,8 +99,10 @@
 @media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
   .hourly-weather-chart-wrap {
     width: 100vw;
-    margin-left: calc(50% - 50vw);
-    transform: none;
+    position: relative;
+    left: 50%;
+    margin-left: 0;
+    transform: translateX(-50%);
   }
 }
 
