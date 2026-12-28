@@ -98,8 +98,9 @@
    The SVG keeps its intrinsic viewBox ratio because its height remains auto. */
 @media (max-width: 767px) {
   .hourly-weather-chart-wrap {
-    width: calc(100% + 4rem);
-    margin-left: -2rem;
+    width: 100vw;
+    margin-left: 50%;
+    transform: translateX(-50%);
   }
 }
 
