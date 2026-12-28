@@ -94,6 +94,15 @@
   height: auto;
 }
 
+/* On phones, let the hourly graph use the full viewport width.
+   The SVG keeps its intrinsic viewBox ratio because its height remains auto. */
+@media (max-width: 767px) {
+  .hourly-weather-chart-wrap {
+    width: calc(100% + 4rem);
+    margin-left: -2rem;
+  }
+}
+
 /* Keep the card and SVG in the same positioning box at tablet widths. */
 @media (min-width: 768px) and (max-width: 1400px) {
   .hourly-weather-chart-wrap {
